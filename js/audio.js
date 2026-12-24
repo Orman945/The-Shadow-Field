@@ -40,7 +40,7 @@ export class Audio {
   // one of the sounds that never end; v is how loud it is now
   loop(name, v, pan = 0, ease = .15) {
     this.want[name] = [v, pan, ease]; const c = this.c; if (!c) return; let l = this.loops[name];
-    if (!l) { if (v < .002 || !this.buf[name]) return; const s = c.createBufferSource(), a = c.createGain(), p = c.createStereoPanner(), [from, to] = SOUNDS[name].loop; s.buffer = this.buf[name]; s.loop = true; s.loopStart = from; s.loopEnd = to; a.gain.value = 0; s.connect(a).connect(p).connect(this.out); s.start(0, from + Math.random() * (to - from)); l = this.loops[name] = { a, p, v: 0 }; }
+    if (!l) { if (v < .002 || !this.buf[name]) return; const s = c.createBufferSource(), a = c.createGain(), p = c.createStereoPanner(), [from, to] = SOUNDS[name].loop; s.buffer = this.buf[name]; s.loop = true; s.loopStart = from; s.loopEnd = to; a.gain.value = 0; s.connect(a).connect(p).connect(this.out); s.start(0, SOUNDS[name].hold ? 0 : from + Math.random() * (to - from)); l = this.loops[name] = { s, a, p, v: 0 }; }
     if (Math.abs(l.v - v) < .002 && (v || !l.v)) return; l.v = v; const t = c.currentTime; l.a.gain.setTargetAtTime(v * SOUNDS[name].g * db(MIX[name]), t, ease); l.p.pan.setTargetAtTime(clamp(pan, -1, 1), t, .1);
   }
   hush() { for (const n of LOOPS) if (n !== 'wind' && n !== 'birds') this.loop(n, 0); }
@@ -71,7 +71,8 @@ export class Audio {
   flap(power, pos) { this.play('flap', { pos, v: .5 + power * .5, vary: .06 }); }
   thud(pos) { this.play('land', { pos, vary: .04 }); }
   saddle() { this.play('saddle', { vary: .03 }); }
-  fire(v) { if (v > .06 && this.heat <= .06) this.play('flame', { gap: .6 }); this.heat = v; this.loop('breath', v, 0, .08); }
+  fire(v) { if (v > .06 && this.heat <= .06) { this.play('flame', { gap: .6 }); const l = this.loops.breath; if (l) { l.a.gain.setTargetAtTime(0, this.c.currentTime, .04); l.s.stop(this.c.currentTime + .3); delete this.loops.breath; } } // every breath starts from its beginning
+    this.heat = v; this.loop('breath', v, 0, .08); }
   rush(v) { this.loop('rush', v, 0, .25); }
   calm(v, pos) { this.loop('calm', v, this.at(pos)[0], .4); }
   // ---- the game itself
