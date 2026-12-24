@@ -1,35 +1,81 @@
-// Every sound is synthesised, so the game ships no audio files.
+// Plays the recorded sounds in assets/sounds. Their timing and evened-out loudness are in sounds.js; how loud each one is in the game is set here.
+import { SOUNDS } from './sounds.js';
+
+const MIX = { // decibels, all measured from the same loudness: 0 is the loudest anything should be
+  wind: -12, birds: -12, walk: -13, run: -11, swing: -7, heavy: -3, slash: -4, blade: -23, dodge: -9, hurt: -1, fall: -2,
+  form: -8, hit: 0, dissolve: -6, 'wolf-growl': -3, 'wolf-bite': -1, 'boar-growl': -3, 'boar-bite': -1, 'stag-growl': -3, 'stag-bite': -1, 'bear-growl': -1, 'bear-bite': 1, hoof: -9,
+  ignite: -3, trees: -5, roar: 3, paw: -8, flap: -4, land: 0, breath: -1, flame: 0, rush: -5, calm: -13, saddle: -7, horn: -3, defeat: -2, click: -12
+};
+const LOOPS = Object.keys(SOUNDS).filter(n => SOUNDS[n].loop), FILES = Object.keys(SOUNDS).filter(n => !SOUNDS[n].takes);
+const db = v => 10 ** (v / 20), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+async function file(name) {
+  const inline = globalThis.__ASSETS?.['sounds/' + name]; if (inline) return Uint8Array.from(atob(inline), c => c.charCodeAt(0)).buffer;
+  const r = await fetch(`./assets/sounds/${name}.mp3`); if (!r.ok) throw new Error(`sound ${name} did not load (${r.status})`); return r.arrayBuffer();
+}
+
 export class Audio {
-  constructor() { this.on = true; this.ear = { x: 0, z: 0, yaw: 0 }; }
-  start() {
-    if (this.c) return void this.c.resume(); const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.c = new C(); this.out = c.createGain(); this.out.gain.value = this.on ? .8 : 0; const k = c.createDynamicsCompressor(); this.out.connect(k).connect(c.destination);
-    const b = this.noise = c.createBuffer(1, c.sampleRate * 4, c.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { l = l * .5 + (Math.random() * 2 - 1) * .5; d[i] = l; }
-    const wind = (f, q, g, lf, dep) => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q; const a = c.createGain(); a.gain.value = g; const o = c.createOscillator(), og = c.createGain(); o.frequency.value = lf; og.gain.value = dep; o.connect(og).connect(a.gain); o.start(); s.connect(bp).connect(a).connect(this.out); s.start(0, Math.random() * 3); }; wind(260, .5, .22, .07, .12); wind(900, .8, .05, .13, .035); wind(3800, .6, .022, .19, .014);
-    this.birds();
+  constructor() {
+    this.on = true; this.ear = { x: 0, z: 0, yaw: 0 }; this.buf = {}; this.loops = {}; this.last = {}; this.want = {}; this.tense = false; this.heat = 0;
+    const C = window.OfflineAudioContext; if (!C) return; const c = new C(1, 1, 44100); // decodes before the first click, when real sound is not allowed yet
+    this.ready = Promise.all(FILES.map(async n => { try { this.buf[n] = await c.decodeAudioData(await file(n)); if (this.c && n in this.want) this.loop(n, ...this.want[n]); } catch (e) { console.warn(String(e)); } }));
   }
-  setOn(v) { this.on = v; if (this.out) this.out.gain.setTargetAtTime(v ? .8 : 0, this.c.currentTime, .05); }
-  birds() { clearTimeout(this.bt); this.bt = setTimeout(() => { if (this.c?.state === 'running' && !this.tense) { const f = 2600 + Math.random() * 1800, n = 2 + Math.random() * 5 | 0, p = Math.random() * 2 - 1; for (let i = 0; i < n; i++) this.tone('sine', f * (1 + Math.random() * .25), f * (.8 + Math.random() * .4), .09, .012, i * .13, p); } this.birds(); }, 2500 + Math.random() * 6000); }
-  pan(v) { const p = this.c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, v)); p.connect(this.out); return p; }
-  at(pos) { if (!pos) return [0, 1]; const dx = pos.x - this.ear.x, dz = pos.z - this.ear.z, d = Math.hypot(dx, dz) || 1; return [-(dx * Math.cos(this.ear.yaw) - dz * Math.sin(this.ear.yaw)) / d * .8, 1 / (1 + d * .09)]; }
-  tone(type, f0, f1, dur, g, delay = 0, pan = 0) { const c = this.c; if (!c) return; const t = c.currentTime + delay, o = c.createOscillator(), a = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(g, t + Math.min(.02, dur * .2)); a.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(a).connect(this.pan(pan)); o.start(t); o.stop(t + dur + .05); }
-  hiss(f0, f1, q, dur, g, delay = 0, pan = 0, type = 'bandpass') { const c = this.c; if (!c) return; const t = c.currentTime + delay, s = c.createBufferSource(), f = c.createBiquadFilter(), a = c.createGain(); s.buffer = this.noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(g, t + dur * .3); a.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(f).connect(a).connect(this.pan(pan)); s.start(t, Math.random() * 3); s.stop(t + dur + .05); }
-  swing(h) { this.hiss(500, h ? 1500 : 2300, 1.6, .32, h ? .9 : .6, .12); this.hiss(240, 700, 1, .3, .4, .12); }
-  step(run) { this.hiss(1500, 500, .7, .11, .10 + run * .06); this.hiss(180, 90, 1, .10, .30 + run * .15); if (Math.random() < .8) for (let i = 0; i < 2; i++) this.tone('triangle', 2300 + Math.random() * 1900, 1900, .05, .009, .02 + i * .035 * Math.random()); }
-  growl(p, pos) { if (!this.c) return; const [pan, g] = this.at(pos), c = this.c, t = c.currentTime, o = c.createOscillator(), m = c.createOscillator(), mg = c.createGain(), f = c.createBiquadFilter(), a = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(p * .55, t); o.frequency.linearRampToValueAtTime(p * .42, t + 1); m.frequency.value = 27; mg.gain.value = p * .2; m.connect(mg).connect(o.frequency); f.type = 'lowpass'; f.frequency.setValueAtTime(300, t); f.frequency.linearRampToValueAtTime(720, t + .4); f.frequency.linearRampToValueAtTime(240, t + 1); a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(.30 * g, t + .15); a.gain.exponentialRampToValueAtTime(.0001, t + 1.05); o.connect(f).connect(a).connect(this.pan(pan)); o.start(); m.start(); o.stop(t + 1.1); m.stop(t + 1.1); }
-  bark(p, pos) { const [pan, g] = this.at(pos); this.tone('sawtooth', p * 1.5, p * .6, .28, .20 * g, 0, pan); this.hiss(p * 6, p * 3, 1.2, .26, .5 * g, 0, pan); }
-  banish(p) { this.hiss(3000, 160, .8, 1.1, .9); this.tone('sine', p * 3.4, p * .5, .9, .16); this.tone('sine', p * 5.1, p * 1.2, 1.2, .07, .04); this.tone('triangle', 1900, 1750, .5, .05); this.tone('triangle', 2870, 2700, .4, .03); }
-  hurt() { this.tone('triangle', 620, 380, .25, .16); this.tone('square', 1480, 900, .10, .05); this.hiss(400, 110, .8, .3, 1.0); this.tone('sine', 90, 42, .3, .5); }
-  dash() { this.hiss(300, 900, .8, .28, .5); }
-  flap(p, pos) { const [pan, g] = this.at(pos); this.hiss(130, 420, .7, .42, 1.5 * p * g, 0, pan); this.hiss(700, 190, .8, .34, .5 * p * g, .10, pan); this.tone('sine', 62, 38, .26, .32 * p * g, .06, pan); }
-  thud(pos) { const [pan, g] = this.at(pos); this.tone('sine', 72, 30, .42, .7 * g, 0, pan); this.hiss(240, 80, .8, .4, 1.3 * g, 0, pan); }
-  paw(pos, run) { const [pan, g] = this.at(pos); this.tone('sine', 66, 36, .16, (.16 + run * .16) * g, 0, pan); this.hiss(420, 160, .8, .16, (.22 + run * .2) * g, 0, pan); }
-  roar(pos) { const [pan, g] = this.at(pos); for (const [f, d, v] of [[74, 0, .30], [111, .02, .2], [152, .05, .12]]) this.tone('sawtooth', f * 1.7, f * .62, 1.7, v * g, d, pan); this.growl(150, pos); this.hiss(520, 210, .7, 1.7, 1.3 * g, .03, pan); this.hiss(1500, 600, 1.1, 1.2, .4 * g, .08, pan); }
-  fire(v) { const c = this.c; if (!c) return; if (!this.fl) { const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; const a = c.createBiquadFilter(), b = c.createBiquadFilter(), g = this.fl = c.createGain(), h = c.createGain(), o = c.createOscillator(), og = c.createGain(); a.type = 'lowpass'; a.frequency.value = 620; b.type = 'bandpass'; b.frequency.value = 1900; b.Q.value = .5; h.gain.value = .16; g.gain.value = 0; o.frequency.value = 11; og.gain.value = 170; o.connect(og).connect(a.frequency); o.start(); s.connect(a).connect(g); s.connect(b).connect(h).connect(g); g.connect(this.out); s.start(); } this.fl.gain.setTargetAtTime(v * 1.5, c.currentTime, .06); }
-  flare() { this.hiss(260, 1500, .7, .5, 1.1); this.hiss(1800, 420, .8, .7, .5, .08); this.tone('sine', 95, 40, .35, .22); }
-  ignite(pos) { const [pan, g] = this.at(pos); this.hiss(180, 1300, .6, .9, 1.7 * g, 0, pan); this.hiss(900, 240, .7, 1.4, .8 * g, .25, pan); this.tone('sine', 70, 34, .5, .5 * g, 0, pan); }
-  blaze(v) { // the roar and crackle of burning trees
-    const c = this.c; if (!c) return; if (!this.bl) { if (v < .01) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = this.bl = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 430; g.gain.value = 0; s.connect(f).connect(g).connect(this.out); s.start(0, 1.3); } this.bl.gain.setTargetAtTime(v * 1.1, c.currentTime, .2); if (Math.random() < v * .16) this.hiss(2200 + Math.random() * 3200, 900, 2, .035 + Math.random() * .04, (.25 + Math.random() * .5) * v, 0, Math.random() - .5);
+  start(c) {
+    if (this.c) return void this.c.resume(); const C = window.AudioContext || window.webkitAudioContext; if (!c && !C) return; c = this.c = c || new C();
+    this.out = c.createGain(); this.out.gain.value = this.on ? 1 : 0; const k = c.createDynamicsCompressor(); k.threshold.value = -12; k.knee.value = 8; k.ratio.value = 10; k.attack.value = .002; k.release.value = .18; this.out.connect(k).connect(c.destination);
+    this.loop('wind', 1); this.birds();
   }
-  rush(v) { const c = this.c; if (!c) return; if (!this.ru) { const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true; const f = c.createBiquadFilter(), g = this.ru = c.createGain(); f.type = 'bandpass'; f.frequency.value = 620; f.Q.value = .4; g.gain.value = 0; s.connect(f).connect(g).connect(this.out); s.start(); } this.ru.gain.setTargetAtTime(v * .55, c.currentTime, .25); }
-  horn(up) { for (const [f, d] of up ? [[146, 0], [220, .42]] : [[196, 0], [131, .5]]) for (const h of [1, 2, 3, 4.01]) this.tone('sawtooth', f * h, f * h * .995, 1.5, .055 / h, d); }
+  setOn(v) { this.on = v; this.out?.gain.setTargetAtTime(v ? 1 : 0, this.c.currentTime, .05); }
+  // where a sound comes from, as seen by the player: [left to right, how loud]
+  at(pos) { if (!pos) return [0, 1]; const dx = pos.x - this.ear.x, dz = pos.z - this.ear.z, d = Math.hypot(dx, dz) || 1; return [-(dx * Math.cos(this.ear.yaw) - dz * Math.sin(this.ear.yaw)) / d * .8 * Math.min(1, d / 2), 1 / (1 + d * .09)]; }
+  // one sound, once. v: loudness, vary: random change of pitch, wait: seconds from now, land: seconds from now at which its loudest moment falls, gap: shortest time between two of them
+  play(name, { pos, v = 1, vary = 0, wait = 0, land, gap = 0 } = {}) {
+    const c = this.c; if (!c) return null; const t = c.currentTime; if (gap && t - (this.last[name] ?? -99) < gap) return null; this.last[name] = t;
+    let file = name, skip = 0; const n = SOUNDS[name].takes; if (n) { const was = this.last[name + '#'] ?? -1; let i = Math.random() * (n - 1) | 0; if (i >= was && was >= 0) i++; this.last[name + '#'] = i; file = name + (i + 1); } if (!this.buf[file]) return null;
+    if (land !== undefined) { wait = land - SOUNDS[file].peak; if (wait < 0) { skip = -wait; wait = 0; } }
+    const s = c.createBufferSource(), a = c.createGain(), p = c.createStereoPanner(), [pan, near] = this.at(pos), g = SOUNDS[file].g * db(MIX[name]) * v * near; s.buffer = this.buf[file]; s.playbackRate.value = 1 + (Math.random() * 2 - 1) * vary; p.pan.value = clamp(pan, -1, 1);
+    if (skip) { a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(g, t + .015); } else a.gain.value = g; s.connect(a).connect(p).connect(this.out); s.start(t + wait, skip);
+    return { name, stop(time = .08) { a.gain.cancelScheduledValues(c.currentTime); a.gain.setTargetAtTime(0, c.currentTime, time); s.stop(c.currentTime + time * 6); } };
+  }
+  // one of the sounds that never end; v is how loud it is now
+  loop(name, v, pan = 0, ease = .15) {
+    this.want[name] = [v, pan, ease]; const c = this.c; if (!c) return; let l = this.loops[name];
+    if (!l) { if (v < .002 || !this.buf[name]) return; const s = c.createBufferSource(), a = c.createGain(), p = c.createStereoPanner(), [from, to] = SOUNDS[name].loop; s.buffer = this.buf[name]; s.loop = true; s.loopStart = from; s.loopEnd = to; a.gain.value = 0; s.connect(a).connect(p).connect(this.out); s.start(0, from + Math.random() * (to - from)); l = this.loops[name] = { a, p, v: 0 }; }
+    if (Math.abs(l.v - v) < .002 && (v || !l.v)) return; l.v = v; const t = c.currentTime; l.a.gain.setTargetAtTime(v * SOUNDS[name].g * db(MIX[name]), t, ease); l.p.pan.setTargetAtTime(clamp(pan, -1, 1), t, .1);
+  }
+  hush() { for (const n of LOOPS) if (n !== 'wind' && n !== 'birds') this.loop(n, 0); }
+
+  // ---- the field
+  birds() { this.loop('birds', this.tense ? 0 : 1, 0, this.tense ? .5 : 2.5); }
+  // ---- the knight
+  step(run) { this.play(run ? 'run' : 'walk', { vary: .05, v: .85 + Math.random() * .3 }); }
+  swing(third) { this.play(third ? 'heavy' : 'swing', { land: third ? .44 : .33, vary: .05 }); }
+  flare() { this.play('slash', { vary: .05 }); }
+  blade(v) { this.loop('blade', v, 0, .06); }
+  dash() { this.play('dodge', { vary: .05 }); }
+  hurt() { this.play('hurt', { vary: .04 }); }
+  fall() { this.play('fall', { wait: .1 }); }
+  // ---- the shadows
+  form(pos) { this.play('form', { pos, vary: .06, gap: .3 }); }
+  growl(b) { b.voice?.stop(); b.voice = this.play(b.kind + '-growl', { pos: b.pos, vary: .05 }); }
+  bite(b) { b.voice?.stop(); b.voice = this.play(b.kind + '-bite', { pos: b.pos, vary: .05 }); }
+  hoof(b, run) { const size = { wolf: .45, boar: .7, stag: .8, bear: 1 }[b.kind]; this.play('hoof', { pos: b.pos, vary: .08, v: size * (.35 + run * .65), gap: .03 }); }
+  hit() { this.play('hit', { vary: .04, gap: .05 }); }
+  dissolve(b) { b.voice?.stop(); b.voice = null; this.play('dissolve', { pos: b.pos, vary: .06, gap: .08 }); }
+  // ---- fire on the trees
+  ignite(pos) { this.play('ignite', { pos, vary: .06, gap: .15 }); }
+  blaze(v) { this.loop('trees', v, 0, .25); }
+  // ---- the dragon
+  roar(pos) { this.play('roar', { pos, v: 1.3 }); }
+  paw(pos, run) { this.play('paw', { pos, v: .7 + run * .5, vary: .05 }); }
+  flap(power, pos) { this.play('flap', { pos, v: .5 + power * .5, vary: .06 }); }
+  thud(pos) { this.play('land', { pos, vary: .04 }); }
+  saddle() { this.play('saddle', { vary: .03 }); }
+  fire(v) { if (v > .06 && this.heat <= .06) this.play('flame', { gap: .6 }); this.heat = v; this.loop('breath', v, 0, .08); }
+  rush(v) { this.loop('rush', v, 0, .25); }
+  calm(v, pos) { this.loop('calm', v, this.at(pos)[0], .4); }
+  // ---- the game itself
+  horn() { if (this.c?.currentTime - this.last.horn < 6) return; this.tune?.stop(.2); this.tune = this.play('horn'); }
+  defeat() { this.tune?.stop(.2); this.tune = this.play('defeat', { wait: 1.1 }); }
+  click() { this.play('click'); }
 }

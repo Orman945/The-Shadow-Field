@@ -4,10 +4,10 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { shared, heightAt, normalAt } from './world.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 export const KINDS = {
-  wolf: { name: 'Shadow wolf', walk: 1.7, run: 7.4, stride: 1.9, leg: .55, dmg: 9, wind: .42, lunge: 8.5, reach: 1.15, orbit: 6.5, rest: 1.5, size: 1, pitch: 190, hits: [['head', .30], ['chest', .42], ['root', .38]] },
-  boar: { name: 'Shadow boar', walk: 1.4, run: 6.6, stride: 1.4, leg: .50, dmg: 14, wind: .60, lunge: 9.5, reach: 1.2, orbit: 9, rest: 2.0, size: 1.12, pitch: 120, hits: [['head', .36], ['chest', .48], ['root', .42]] },
-  stag: { name: 'Shadow stag', walk: 1.8, run: 8.2, stride: 2.6, leg: .50, dmg: 16, wind: .65, lunge: 10, reach: 1.5, orbit: 10, rest: 2.2, size: 1, pitch: 240, hits: [['head', .45], ['neck', .40], ['chest', .50], ['root', .45]] },
-  bear: { name: 'Shadow bear', walk: 1.3, run: 5.6, stride: 2.0, leg: .42, dmg: 24, wind: .85, lunge: 6.0, reach: 1.9, orbit: 7.5, rest: 2.4, size: 1.08, pitch: 78, hits: [['head', .48], ['chest', .75], ['spine', .75], ['root', .68]] },
+  wolf: { name: 'Shadow wolf', walk: 1.7, run: 7.4, stride: 1.9, leg: .55, dmg: 9, wind: .42, lunge: 8.5, reach: 1.15, orbit: 6.5, rest: 1.5, size: 1, hits: [['head', .30], ['chest', .42], ['root', .38]] },
+  boar: { name: 'Shadow boar', walk: 1.4, run: 6.6, stride: 1.4, leg: .50, dmg: 14, wind: .60, lunge: 9.5, reach: 1.2, orbit: 9, rest: 2.0, size: 1.12, hits: [['head', .36], ['chest', .48], ['root', .42]] },
+  stag: { name: 'Shadow stag', walk: 1.8, run: 8.2, stride: 2.6, leg: .50, dmg: 16, wind: .65, lunge: 10, reach: 1.5, orbit: 10, rest: 2.2, size: 1, hits: [['head', .45], ['neck', .40], ['chest', .50], ['root', .45]] },
+  bear: { name: 'Shadow bear', walk: 1.3, run: 5.6, stride: 2.0, leg: .42, dmg: 24, wind: .85, lunge: 6.0, reach: 1.9, orbit: 7.5, rest: 2.4, size: 1.08, hits: [['head', .48], ['chest', .75], ['spine', .75], ['root', .68]] },
 };
 function shadowMaterial(u) {
   const m = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
@@ -45,7 +45,7 @@ export class Beasts {
   kill(b, dir) {
     b.dead = true; b.state = 'die'; b.t = 0; b.vel.copy(dir).multiplyScalar(2.2); const s = b.k.size * (b.kind === 'bear' ? 1.5 : 1);
     for (const [n] of b.k.hits) { const p = b.bones[n].getWorldPosition(V()); this.fx.burst(p, 8, 1.5 * s, .27 * s, dir); this.fx.embers(p, 7, dir); }
-    this.audio.banish(b.k.pitch);
+    this.audio.dissolve(b);
   }
   // Does the blade (this frame and the last) pass through the animal?
   touched(b, a0, a1, b0, b1) {
@@ -60,9 +60,9 @@ export class Beasts {
       if (b.state === 'form') { b.u.uDis.value = Math.max(0, 1 - b.t / 1.3); if (b.t > 1.3) this.go(b, 'stalk'); }
       else if (b.state === 'stalk') {
         b.cool -= dt; const tan = V(-to.z, 0, to.x).multiplyScalar(b.side); const far = clamp((dist - b.orbit) / 3, -1, 1); want.copy(tan).multiplyScalar(1 - Math.abs(far) * .8).addScaledVector(to, far).normalize(); speed = dist > b.orbit + 6 ? k.run * .9 : k.walk * (far < -.4 ? 1.8 : 1); face = Math.atan2(want.x, want.z); if (dist < b.orbit + 3) b.headT = .6;
-        if (Math.random() < dt * .12) b.side *= -1; if (b.cool <= 0 && busy < limit && dist < 26 && !hero.dead && !high) { this.go(b, 'charge'); busy++; if (Math.random() < .7) this.audio.growl(k.pitch, b.pos); }
+        if (Math.random() < dt * .12) b.side *= -1; if (b.cool <= 0 && busy < limit && dist < 26 && !hero.dead && !high) { this.go(b, 'charge'); busy++; if (Math.random() < .7) this.audio.growl(b); }
       } else if (b.state === 'charge') { want.copy(to); speed = k.run; if (dist < k.reach + k.wind * 2.2 + 1.0) this.go(b, 'wind'); if (b.t > 7 || hero.dead || high) this.go(b, 'stalk'); }
-      else if (b.state === 'wind') { want.copy(to); speed = b.t < .12 ? k.run * .3 : 0; b.crouchT = 1; b.jawT = 1; if (b.kind === 'bear') b.rearT = 1; if (b.t > k.wind) { b.dir = to.clone(); b.bit = false; this.go(b, 'lunge'); this.audio.bark(k.pitch, b.pos); } }
+      else if (b.state === 'wind') { want.copy(to); speed = b.t < .12 ? k.run * .3 : 0; b.crouchT = 1; b.jawT = 1; if (b.kind === 'bear') b.rearT = 1; if (b.t > k.wind) { b.dir = to.clone(); b.bit = false; this.go(b, 'lunge'); this.audio.bite(b); } }
       else if (b.state === 'lunge') {
         want.copy(b.dir); speed = k.lunge * (1 - clamp((b.t - .28) / .3, 0, 1)); face = Math.atan2(b.dir.x, b.dir.z); b.jawT = 1; const nose = b.pos.clone().addScaledVector(b.dir, k.reach * .7);
         if (!b.bit && b.t > .08 && b.t < .45 && Math.hypot(nose.x - hero.pos.x, nose.z - hero.pos.z) < k.reach * .72 + .15 + G && !high) { b.bit = true; onBite(b, b.dir); } if (b.t > .62) { b.cool = k.rest * (.7 + Math.random() * .9); this.go(b, 'back'); }
@@ -80,7 +80,7 @@ export class Beasts {
   go(b, s) { b.state = s; b.t = 0; }
   pose(b, dt) {
     const { bones: B, k } = b, sp = Math.hypot(b.vel.x, b.vel.z), f = 1 - Math.exp(-dt * 10), gy = heightAt(b.pos.x, b.pos.z); b.pos.y = gy; b.move = lerp(b.move, clamp(sp / k.run, 0, 1.2), f); b.crouch = lerp(b.crouch, b.crouchT, f); b.rear = lerp(b.rear, b.rearT, f * .7); b.jaw = lerp(b.jaw, b.jawT, f); b.headY = lerp(b.headY, b.headT || 0, f * .5);
-    const run = clamp((b.move - .35) / .45, 0, 1), go = clamp(sp / k.walk, 0, 1), stride = lerp(k.stride * .62, k.stride * 1.35, run); if (b.state !== 'die') b.phase = (b.phase + sp * dt / stride) % 1;
+    const run = clamp((b.move - .35) / .45, 0, 1), go = clamp(sp / k.walk, 0, 1), stride = lerp(k.stride * .62, k.stride * 1.35, run); if (b.state !== 'die') { const was = b.phase; b.phase = (was + sp * dt / stride) % 1; if (sp > .4 && b.state !== 'form' && (b.phase < was || (was < .5 && b.phase >= .5))) this.audio.hoof(b, run); }
     const ph = b.phase * Math.PI * 2, A = k.leg * lerp(.62, 1.15, run) * go, T = shared.uTime.value + b.u.uSeed.value * 7, leap = b.state === 'lunge' ? Math.sin(clamp(b.t / .5, 0, 1) * Math.PI) : 0;
     normalAt(b.pos.x, b.pos.z, b.up); b.up.lerp(V(0, 1, 0), .35).normalize(); b.o.position.copy(b.pos); b.o.position.y += leap * (b.kind === 'wolf' ? .38 : .12) - .03;
     const fw = V(Math.sin(b.yaw), 0, Math.cos(b.yaw)), x = V().crossVectors(b.up, fw).normalize(), z = V().crossVectors(x, b.up); b.o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, b.up, z));

@@ -16,9 +16,9 @@ export class Riding {
     if (this.distance() < 4.8 && d.grounded && d.speed < 2.5) { this.up(); return; } d.call(k.pos); d.roar = .9; g.audio.roar(d.pos); this.say('He heard you.', 2.5);
   }
   say(t, s) { this.g.hint = s; document.getElementById('hint').textContent = t; }
-  up() { const k = this.g.k, d = this.d; k.attack = null; k.queue = false; k.dodge = 0; k.planted = 0; d.goal = null; d.ridden = true; Object.assign(d.ctl, { speed: 0, lift: 0, fire: false, aim: null, yaw: d.yaw }); this.r = k.ride = { u: 0, dir: 1, p0: k.root.position.clone(), q0: k.root.quaternion.clone(), f0L: k.n.footL.getWorldPosition(V()), f0R: k.n.footR.getWorldPosition(V()), seat: V(), q: new THREE.Quaternion(), footL: V(), footR: V(), horn: V(), lean: V() }; this.g.audio.dash(); this.say('Space to rise, C to descend. Hold left click to breathe fire. E to get off.', 9); }
+  up() { const k = this.g.k, d = this.d; k.attack = null; k.queue = false; k.dodge = 0; k.planted = 0; d.goal = null; d.ridden = true; Object.assign(d.ctl, { speed: 0, lift: 0, fire: false, aim: null, yaw: d.yaw }); this.r = k.ride = { u: 0, dir: 1, p0: k.root.position.clone(), q0: k.root.quaternion.clone(), f0L: k.n.footL.getWorldPosition(V()), f0R: k.n.footR.getWorldPosition(V()), seat: V(), q: new THREE.Quaternion(), footL: V(), footR: V(), horn: V(), lean: V() }; this.g.audio.saddle(); this.say('Space to rise, C to descend. Hold left click to breathe fire. E to get off.', 9); }
   spot() { const d = this.d, p = V(1.75, 0, .35).applyAxisAngle(Y, d.yaw).add(d.pos); this.g.world.collide(p, .35); p.y = heightAt(p.x, p.z); return p; }
-  off() { const k = this.g.k, d = this.d, r = this.r, p = this.spot(); r.dir = -1; r.p0.copy(p); r.q0.setFromAxisAngle(Y, d.yaw); for (const [n, s] of [['f0L', 1], ['f0R', -1]]) { r[n].set(s * .12, 0, 0).applyAxisAngle(Y, d.yaw).add(p); r[n].y = heightAt(r[n].x, r[n].z) + .092; } d.ctl.speed = 0; d.ctl.lift = 0; d.ctl.fire = false; d.ctl.aim = null; this.trigger = false; this.g.audio.dash(); }
+  off() { const k = this.g.k, d = this.d, r = this.r, p = this.spot(); r.dir = -1; r.p0.copy(p); r.q0.setFromAxisAngle(Y, d.yaw); for (const [n, s] of [['f0L', 1], ['f0R', -1]]) { r[n].set(s * .12, 0, 0).applyAxisAngle(Y, d.yaw).add(p); r[n].y = heightAt(r[n].x, r[n].z) + .092; } d.ctl.speed = 0; d.ctl.lift = 0; d.ctl.fire = false; d.ctl.aim = null; this.trigger = false; this.g.audio.saddle(); }
   finish(at) { const k = this.g.k, d = this.d; k.pos.copy(at); k.vel.set(0, 0, 0); k.yaw = d.yaw; k.ride = this.r = null; k.girth = k.high = 0; d.ridden = false; d.ctl.aim = null; d.ctl.fire = false; }
   thrown() { this.finish(this.spot()); }
   aimPoint() { // what the middle of the screen points at, with a little help toward a shadow close to it
@@ -43,7 +43,7 @@ export class Riding {
       if (r.dir < 0 && r.u <= 0) this.finish(r.p0); else { k.pos.copy(d.pos); k.vel.copy(d.vel); k.yaw = d.yaw; k.girth = 1.7; k.high = d.h; }
     } else d.push(k.pos, .35);
     if (!r || d.h > 2.6) for (const b of g.beasts.list) if (!b.dead) d.push(b.pos, .45);
-    this.view = lerp(this.view, r && r.dir > 0 ? 1 : 0, 1 - Math.exp(-dt * 3.2)); g.audio.rush(r ? clamp(d.vel.length() / 25, 0, 1) ** 1.6 * (d.air ? 1 : .3) : 0); g.audio.fire(d.fire);
+    this.view = lerp(this.view, r && r.dir > 0 ? 1 : 0, 1 - Math.exp(-dt * 3.2)); g.audio.rush(r ? clamp(d.vel.length() / 25, 0, 1) ** 1.6 * (d.air ? 1 : .3) : 0); g.audio.fire(d.fire); { const n = this.distance(); g.audio.calm(on && !d.air && d.fire < .05 && d.roar <= 0 ? (r ? .5 : clamp((11 - n) / 8, 0, 1)) : 0, d.pos); }
     if (d.fire > .22) { this.fl.stream(dt, d.mouth, d.aimDir, d.vel, d.fire); this.burn(dt); }
     this.fl.update(dt, g.cam.position, d.mouth, d.aimDir, d.fire); this.prompt(on);
   }
