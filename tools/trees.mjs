@@ -1,0 +1,1 @@
+import{open}from'./shot.mjs';import fs from'fs';const o=await open('/tools/trees.html');await o.pg.waitForFunction(()=>window.OUT,null,{timeout:100000});fs.writeFileSync('assets/trees.glb',Buffer.from(await o.pg.evaluate(()=>window.OUT),'base64'));await o.close();

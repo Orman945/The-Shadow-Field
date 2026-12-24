@@ -1,0 +1,12 @@
+// a bot rides him through the packs, and a rider who only stands on the ground; checks numbers for smoothness and NaN: node tools/d3.mjs <fly|ground|call|still>
+import{start}from'./play.mjs';const mode=process.argv[2];const o=await start(480,270);
+console.log(mode,await o.pg.evaluate(mode=>{const g=game,d=g.d,R=g.ride,t0=performance.now();g.begin(0,0);g.locked=true;g.draw=()=>{};let bad=null,jump=0,slip=0,minH=1e9,maxH=0,last=null,lm=null,bites=0,prevHp=100,wall=0;const out={};
+ const step=()=>{g.update(1/60);const q=d.b.head.getWorldPosition(d.pos.clone());for(const v of[d.pos.y,d.mouth.x,g.cam.position.y,g.k.tip.x,g.k.cape.p[80].x,...Object.values(d.b).map(b=>b.quaternion.x)])if(!isFinite(v)){bad=bad||'NaN';}
+  if(last){const a=Math.hypot(d.pos.x-last.x,d.pos.y-last.y,d.pos.z-last.z);jump=Math.max(jump,a);if(lm){const v=q.clone().sub(lm);if(out.pv){wall=Math.max(wall,v.distanceTo(out.pv))}out.pv=v}}last=d.pos.clone();lm=q;minH=Math.min(minH,d.h);maxH=Math.max(maxH,d.h);if(g.hp<prevHp)bites++;prevHp=g.hp};
+ const P=s=>{for(let i=0;i<s*60&&!bad;i++)step()};
+ if(mode==='call'){g.gap=1e9;g.k.pos.set(-70,0,90);R.key();let i=0,air=false;while(i<60*40&&(d.goal||!d.grounded||d.speed>.3)){step();air=air||d.air;i++}out.sec=i/60;out.flew=air;out.dist=+R.distance().toFixed(1);R.key();P(1.5);out.seated=R.seated;g.keys.add('Space');P(3);g.keys.clear();R.key();out.stillOn=R.seated;g.keys.add('KeyC');let j=0;while(d.air&&j<1200){step();j++}out.down=j/60;g.keys.clear();P(.5);R.key();P(1.2);out.off=!R.on;out.gap=+R.distance().toFixed(2);const y=g.k.pos.y;P(.5);out.pos=isFinite(y)}
+ else{g.k.pos.copy(R.spot());R.key();P(1.2);const T=performance.now();let i=0;for(;i<60*200;i++){if(g.state!=='play'||performance.now()-T>75000)break;let n=null,b=99;for(const x of g.beasts.list)if(!x.dead){const L=Math.hypot(x.pos.x-d.pos.x,x.pos.z-d.pos.z);if(L<b){b=L;n=x}}
+  g.keys.clear();R.trigger=false;if(mode==='fly'){if(d.h<9)g.keys.add('Space');if(d.h>13)g.keys.add('KeyC')}
+  if(n){g.yaw=Math.atan2(n.pos.x-d.pos.x,n.pos.z-d.pos.z);const c=g.cam.position;g.pitch=Math.atan2(c.y-n.pos.y-.7,Math.hypot(c.x-n.pos.x,c.z-n.pos.z));if(mode!=='still'){if(b>16)g.keys.add('KeyW');R.trigger=b<24}}
+  step();if(bad)break}out.sec=i/60|0;out.wave=g.wave;out.kills=g.kills;out.hp=g.hp|0;out.bites=bites;out.state=g.state;out.ended=g.ended;out.riding=R.on}
+ delete out.pv;return JSON.stringify({...out,bad,maxStep:+jump.toFixed(3),headKick:+wall.toFixed(3),minH:+minH.toFixed(2),maxH:+maxH.toFixed(1),ms:(performance.now()-t0)|0})},mode));await o.close();

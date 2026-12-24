@@ -1,0 +1,18 @@
+<!DOCTYPE html><body style="margin:0"><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/","ez":"/node_modules/@dgreenheck/ez-tree/build/ez-tree.es.js"}}</script>
+<script type="module">
+import * as T from 'three';import{Tree}from'ez';import{GLTFExporter}from'three/addons/exporters/GLTFExporter.js';
+await new Promise(r=>setTimeout(r,2500));
+const g=new T.Group(),info=[];
+const S=.27;
+function mk(name,preset,seed,mod){const t=new Tree();t.loadPreset(preset);t.options.seed=seed;mod?.(t.options);t.generate();
+ for(const[k,m]of[['wood',t.branchesMesh],['leaf',t.leavesMesh]]){const q=m.geometry.clone();q.scale(S,S,S);for(const a of Object.keys(q.attributes))if(!['position','normal','uv'].includes(a))q.deleteAttribute(a);
+  const src=m.material;const mt=new T.MeshStandardMaterial({name:k+'_'+(k=='wood'?t.options.bark.type:t.options.leaves.type),map:src.map,normalMap:k=='wood'?src.normalMap:null,alphaTest:k=='leaf'?.5:0,side:k=='leaf'?2:0,roughness:1});
+  const o=new T.Mesh(q,mt);o.name=name+'_'+k;g.add(o);q.computeBoundingBox();info.push([o.name,q.index.count/3,q.boundingBox.max.y.toFixed(1),q.boundingBox.max.x.toFixed(1),src.map?.repeat?.toArray(),src.map?.image?.width])}}
+const dense=o=>{o.leaves.count=Math.round(o.leaves.count*1.25);o.leaves.size*=1.22;o.leaves.start=Math.min(o.leaves.start,.05)};
+const far=o=>{o.leaves.count=Math.round(o.leaves.count*.62);o.leaves.size*=1.75;o.leaves.billboard='single';o.branch.segments={0:4,1:3,2:3,3:3};o.branch.sections={0:5,1:3,2:2,3:1}};
+for(const[n,p,s]of[['oakA','Oak Medium',35729],['oakB','Oak Large',4021],['ash','Ash Medium',812]]){mk(n,p,s,dense);mk(n+'Far',p,s,o=>{dense(o);far(o)})}
+mk('bush','Bush 1',55);
+console.log(JSON.stringify(info));
+const buf=await new GLTFExporter().parseAsync(g,{binary:true,maxTextureSize:512});
+let b='';const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=32768)b+=String.fromCharCode(...u.subarray(i,i+32768));window.OUT=btoa(b);document.title='done';
+</script>

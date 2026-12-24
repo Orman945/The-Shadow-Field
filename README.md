@@ -1,0 +1,50 @@
+# The Shadow Field
+
+Beasts made of darkness have come to the grassland. One old knight still carries the dragon sword, and one old dragon still answers his call.
+
+A 3D action game that runs in the browser, made with [three.js](https://threejs.org).
+
+**Play it: https://orman945.github.io/The-Shadow-Field/** (desktop, mouse and keyboard)
+
+![The knight riding his dragon as it breathes fire](docs/screenshots/dragon-fire.jpg)
+![The old knight with the burning sword](docs/screenshots/burning-blade.jpg)
+
+## Controls
+
+| Key | What it does |
+| --- | --- |
+| W A S D | Walk, hold Shift to run |
+| Mouse | Look around, wheel to zoom |
+| Left click | Swing, click again to chain three blows |
+| Space | Dodge through an attack |
+| E | Call the dragon, climb on, get off |
+| On his back | Space to rise, C to descend, hold left click for fire |
+| M | View the whole land |
+| Esc | Pause |
+
+## Run it on your computer
+
+You need [Node.js](https://nodejs.org).
+
+```
+npm install
+npm start
+```
+
+Then open http://localhost:8000. Opening `index.html` by double click does not work, because browsers block the model files that way.
+
+`npm run build` makes `dist/The Shadow Field.html`, a single file with everything inside that does open by double click.
+
+## What is where
+
+- `index.html`: the page, menus and styling
+- `js/`: the game code. `main.js` starts everything; the other files are the world, knight, beasts, dragon, riding, fire, effects and sound.
+- `assets/`: the 3D models the game loads
+- `tools/`: the build script, the Python (Blender) scripts that made the models, and the test scripts. Run them from the top folder. Some model scripts need Blender source files that are not in this repository.
+
+## Third-party parts
+
+- [three.js](https://github.com/mrdoob/three.js), MIT, see `licenses/three.js.txt`
+- Trees generated with [ez-tree](https://github.com/dgreenheck/ez-tree), MIT, see `licenses/ez-tree.txt`
+- Bark textures from [Poly Haven](https://polyhaven.com/license) and [TextureCan](https://texturecan.com/terms), both CC0
+- The IM Fell English fonts load from Google Fonts

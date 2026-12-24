@@ -1,0 +1,4 @@
+// aim error: angle between the flame and the point in the middle of the screen
+import{start}from'./play.mjs';const o=await start(480,270);
+console.log(await o.pg.evaluate(()=>{const g=game,d=g.d,R=g.ride,out=[];g.begin(0,0);g.locked=true;g.gap=1e9;g.k.pos.copy(R.spot());R.key();const run=s=>{for(let i=0;i<s*60;i++)g.update(1/60)};run(1.3);g.keys.add('Space');run(1.8);g.keys.clear();run(1);R.trigger=true;
+for(const[l,p,y,keys]of[['hover level',.1,0,[]],['hover down',.42,0,[]],['hover steep',.8,0,[]],['side',.3,.8,[]],['flying',.3,0,['KeyW']],['fast',.3,0,['KeyW','ShiftLeft']],['climb',.3,0,['KeyW','Space']]]){g.keys.clear();keys.forEach(k=>g.keys.add(k));g.pitch=p;g.yaw=d.yaw+y;run(1.2);const a=d.ctl.aim.clone().sub(d.mouth);out.push(l+' '+(a.angleTo(d.aimDir)*57.3).toFixed(1)+'deg dist '+a.length().toFixed(0))}return out.join('\n')}));await o.close();

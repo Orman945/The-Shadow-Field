@@ -1,0 +1,6 @@
+// where do joints jump? prints the largest frame-to-frame velocity changes with what he was doing
+import{start}from'./play.mjs';const o=await start(480,270);
+console.log(await o.pg.evaluate(()=>{const g=game,d=g.d,R=g.ride;g.begin(0,0);g.locked=true;g.gap=1e9;g.k.pos.copy(R.spot());R.key();const ev=[],N=['head','tail8','wcL','f1bL','ftL','ftR'],pr={},pv={};let f=0;const step=l=>{g.update(1/60);f++;for(const n of N){const q=d.b[n].getWorldPosition(d.pos.clone()).sub(d.pos);if(pr[n]){const v=q.clone().sub(pr[n]);if(pv[n])ev.push([+v.distanceTo(pv[n]).toFixed(3),n,l,f,+d.h.toFixed(2),+d.speed.toFixed(1)]);pv[n]=v}pr[n]=q}};
+const K=(l,s,k,fire=false)=>{g.keys.clear();k.forEach(x=>g.keys.add(x));R.trigger=fire;for(let i=0;i<s*60;i++)step(l)};
+K('mount',1.3,[]);K('walk',2,['KeyW']);K('run',2,['KeyW','ShiftLeft']);K('stop',1.5,[]);K('takeoff',2,['Space','KeyW']);K('cruise',3,['KeyW']);K('fast',2,['KeyW','ShiftLeft']);K('fire',1.5,['KeyW'],true);K('nofire',1,['KeyW']);K('turn',2,['KeyW','KeyA']);K('descend',5,['KeyC']);K('stand',1,[]);K('groundfire',1.5,[],true);K('end',1,[]);
+const best={};for(const e of ev){const k=e[1]+e[2];if(!best[k]||e[0]>best[k][0])best[k]=e}return Object.values(best).sort((a,b)=>b[0]-a[0]).slice(0,16).map(e=>e.join(' ')).join('\n')}));await o.close();

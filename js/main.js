@@ -1,0 +1,131 @@
+// Game loop: input, camera, waves, hits, menus.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { World, heightAt, LIMIT } from './world.js';
+import { Knight } from './knight.js';
+import { Beasts, KINDS } from './beasts.js';
+import { FX } from './fx.js';
+import { Dragon, Flame } from './dragon.js';
+import { Riding } from './ride.js';
+import { Blaze } from './blaze.js';
+import { Audio } from './audio.js';
+
+const $ = i => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, TEST = location.search.includes('test');
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
+const WAVES = [['wolf', 'wolf', 'wolf'], ['wolf', 'wolf', 'boar', 'boar'], ['stag', 'wolf', 'wolf', 'boar', 'wolf'], ['bear', 'wolf', 'wolf', 'stag'], ['stag', 'stag', 'boar', 'boar', 'boar', 'wolf', 'wolf'], ['bear', 'bear', 'stag', 'wolf', 'wolf', 'wolf', 'boar', 'boar']];
+const waveOf = n => WAVES[n] ?? Array.from({ length: Math.min(12, 6 + n - WAVES.length + 2) }, () => ['wolf', 'wolf', 'boar', 'stag', 'bear'][Math.random() * 5 | 0]);
+const NUM = ['first', 'second', 'third', 'fourth', 'fifth', 'last'];
+
+async function bytes(name, tick) {
+  const inline = globalThis.__ASSETS?.[name]; if (inline) { const s = atob(inline), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); tick(u.length); return u.buffer; }
+  const r = await fetch(`./assets/${name}.glb`); if (!r.ok) throw new Error(`${name} did not load (${r.status})`); if (!r.body) { const b = await r.arrayBuffer(); tick(b.byteLength); return b; }
+  const rd = r.body.getReader(), parts = []; let n = 0; for (; ;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; tick(value.length); } const u = new Uint8Array(n); let o = 0; for (const p of parts) { u.set(p, o); o += p.length; } return u.buffer;
+}
+async function boot() {
+  const names = ['knight', 'sword', 'trees', 'wolf', 'bear', 'stag', 'boar', 'dragon'], total = 21.4e6; let got = 0; const L = new GLTFLoader(), models = {};
+  await Promise.all(names.map(async n => { models[n] = await L.parseAsync(await bytes(n, b => { got += b; $('bar').style.width = Math.min(92, got / total * 92) + '%'; }), ''); }));
+  $('msg').textContent = 'Raising the sun'; await new Promise(r => setTimeout(r, 30)); new Game(models);
+}
+
+class Game {
+  constructor(models) {
+    const r = this.r = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: TEST }); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.3; r.shadowMap.enabled = true; $('view').append(r.domElement);
+    const s = this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(56, 1, .12, 12000); this.world = new World(r, s, models.trees); this.k = new Knight(s, models.knight, models.sword); this.fx = new FX(s); this.audio = new Audio(); this.beasts = new Beasts(s, models, this.fx, this.audio); this.beasts.world = this.world; this.d = new Dragon(s, models.dragon, this.audio); this.ride = new Riding(this, this.d, new Flame(s)); this.level = 3; this.blaze = new Blaze(this);
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); this.comp = new EffectComposer(r, rt); this.comp.addPass(new RenderPass(s, this.cam)); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .10, .5, 2.2); this.comp.addPass(this.bloom);
+    this.comp.addPass(this.grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uHurt: { value: 0 } }, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform sampler2D tDiffuse; uniform float uHurt; varying vec2 v; void main(){ vec3 c=texture2D(tDiffuse,v).rgb; float l=dot(c,vec3(.3,.5,.2)); c=mix(vec3(l),c,.90-uHurt*.55); c*=mix(vec3(.96,.98,1.05),vec3(1.05,1.,.93),smoothstep(0.,.8,l)); float d=length(v-.5); c*=1.-smoothstep(.35,.95,d)*.55; gl_FragColor=vec4(c,1.); }' })); this.comp.addPass(new OutputPass());
+    this.keys = new Set(); this.yaw = Math.PI * .22; this.pitch = .16; this.dist = 3.4; this.shake = 0; this.stop = 0; this.slow = 0; this.air = 0; this.airOn = false; this.state = 'menu'; this.hp = 100; this.kills = 0; this.wave = 0; this.fwd = V(0, 0, 1); this.camP = V(); this.t = 0; this.calm = 0;
+    this.k.reset(0, 0); this.ride.reset(-4.9, -4.6, .75 + 1.15); this.k.yaw = .75; this.k.planted = 1; this.level = +(store.get('sf-quality') ?? 3); this.auto = store.get('sf-quality') === null; if (!this.auto) $('quality').value = this.level; this.applyQuality(); this.input(); addEventListener('resize', () => this.size());
+    for (let i = 0; i < 30; i++) this.k.update(1 / 60); this.update(1 / 60); // warm every shader before the first fight
+    const all = Object.keys(KINDS).map((k, i) => this.beasts.spawn(k, 3 + i, 6)); r.compile(s, this.cam); this.draw(); all.forEach(b => b); this.beasts.clear(); this.fx.p.length = 0; this.blaze.reset();
+    $('bar').style.width = '100%'; $('load').hidden = true; $('menu').hidden = false; $('play').focus(); this.last = performance.now(); this.frames = []; if (!TEST) r.setAnimationLoop(t => this.loop(t));
+    globalThis.game = this; window.claude?.hot?.snapshot(() => ({ wave: this.wave, kills: this.kills, playing: this.state !== 'menu' })); const back = d => { if (d?.playing) { this.resume = d; $('play').textContent = 'Return to the fight'; } }; window.claude?.hot?.ready ? window.claude.hot.ready(back) : back(window.claude?.hot?.data);
+  }
+  // ---- picture
+  applyQuality() { const q = [[.24, .75, 1024, 0], [.42, 1, 1024, 1], [.7, 1.1, 2048, 1], [1, 1.5, 2048, 1]][this.level]; this.world.setQuality(q[0]); this.r.setPixelRatio(Math.min(devicePixelRatio || 1, q[1]) * (this.level ? 1 : .9)); this.useComp = !!q[3]; const sh = this.world.sun.shadow; if (sh.mapSize.x !== q[2]) { sh.mapSize.set(q[2], q[2]); sh.map?.dispose(); sh.map = null; } this.size(); }
+  size() { const w = innerWidth, h = innerHeight; this.r.setSize(w, h); this.comp.setPixelRatio(this.r.getPixelRatio()); this.comp.setSize(w, h); this.cam.aspect = w / h; this.fov = this.cam.fov = w < h ? 72 : 56; this.cam.updateProjectionMatrix(); const m = $('marks'); m.width = w; m.height = h; }
+  watchSpeed(ms) { if (!this.auto || this.state !== 'play' || document.hidden) return; this.frames.push(ms); if (this.frames.length < 100) return; const f = this.frames.sort((a, b) => a - b)[60]; this.frames = []; if (f > 25 && this.level > 0) { this.level--; this.applyQuality(); } }
+  draw() { if (this.useComp) this.comp.render(); else this.r.render(this.scene, this.cam); }
+  // ---- input
+  input() {
+    const el = this.r.domElement;
+    addEventListener('keydown', e => { if (e.target.tagName === 'SELECT') return; if (this.state === 'play' && ['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (e.repeat) return; this.keys.add(e.code); if (this.state !== 'play') return; if (e.code === 'KeyE') this.ride.key(); if (e.code === 'Space') this.dodge(); if (e.code === 'KeyM' || e.code === 'Tab') this.toggleAir(); if (e.code === 'KeyF' || e.code === 'KeyJ') this.swing(); if (e.code === 'Escape' || e.code === 'KeyP') this.pause(); });
+    addEventListener('keyup', e => this.keys.delete(e.code)); addEventListener('mouseup', e => { if (e.button === 0) this.ride.trigger = false; }); addEventListener('blur', () => { this.keys.clear(); this.ride.trigger = false; if (this.state === 'play' && !TEST) this.pause(); });
+    el.addEventListener('mousedown', e => { if (this.state !== 'play') return; if (!this.locked) this.lock(); if (e.button === 0) { if (this.ride.seated) this.ride.trigger = true; else this.swing(); } if (e.button === 2) this.dodge(); }); addEventListener('contextmenu', e => { if (this.state === 'play') e.preventDefault(); });
+    addEventListener('mousemove', e => { if (this.state !== 'play') return; this.mx = e.clientX / innerWidth * 2 - 1; this.yaw -= clamp(e.movementX, -150, 150) * .0024; this.pitch = clamp(this.pitch + clamp(e.movementY, -150, 150) * .0018, this.ride.on ? -.75 : -.42, this.ride.on ? 1.3 : 1.05); });
+    addEventListener('wheel', e => { if (this.state === 'play') { const z = 1 + Math.sign(e.deltaY) * .09; if (this.ride.on) this.rdist = clamp((this.rdist ?? 10.5) * z, 6.5, 20); else this.dist = clamp(this.dist * z, 2.2, 8); } }, { passive: true });
+    document.addEventListener('pointerlockchange', () => { const was = this.locked; this.locked = document.pointerLockElement === el; if (was && !this.locked && this.state === 'play') this.pause(); });
+    $('play').onclick = () => { this.audio.start(); this.begin(this.resume?.wave ?? 0, this.resume?.kills ?? 0); this.resume = null; }; $('resume').onclick = () => { this.audio.start(); if (this.ended) this.next(); else this.unpause(); }; $('restart').onclick = () => { this.audio.start(); this.begin(0, 0); };
+    $('sound').onclick = () => { this.audio.setOn(!this.audio.on); $('sound').textContent = 'Sound: ' + (this.audio.on ? 'on' : 'off'); };
+    $('quality').onchange = e => { this.auto = e.target.value === 'auto'; if (this.auto) { this.level = 3; try { localStorage.removeItem('sf-quality'); } catch { /* private mode */ } } else { this.level = +e.target.value; store.set('sf-quality', this.level); } this.applyQuality(); };
+  }
+  lock() { try { const p = this.r.domElement.requestPointerLock?.(); p?.catch?.(() => { }); } catch { /* the frame forbids it: the mouse still steers, and the screen edge keeps turning */ } }
+  // ---- flow
+  begin(wave, kills) { this.beasts.clear(); this.blaze.reset(); this.k.reset(0, 0); this.k.planted = 0; { const a = 2.45 + .62; this.ride.reset(Math.sin(a) * 7.5, Math.cos(a) * 7.5, 2.45 - 1.2); } this.yaw = 2.45; this.k.yaw = 2.45; this.pitch = .16; this.hp = 100; this.kills = kills; this.wave = wave; this.ended = null; this.airOn = false; this.queue = []; this.gap = 3.2; $('menu').hidden = $('pause').hidden = true; $('hud').hidden = false; this.state = 'play'; this.lock(); this.hud(); this.audio.horn(true); this.hint = 9; $('hint').textContent = 'Left click to swing. Space to dodge. Press E to call your dragon.'; }
+  pause() { this.state = 'pause'; this.ride.trigger = false; this.audio.fire(0); this.audio.blaze(0); this.audio.rush(0); this.ended = null; $('ptitle').textContent = 'Paused'; $('ptext').textContent = 'The wind holds its breath.'; $('resume').textContent = 'Continue'; $('pause').hidden = false; $('resume').focus(); if (document.pointerLockElement) document.exitPointerLock(); }
+  unpause() { $('pause').hidden = true; this.state = 'play'; this.last = performance.now(); this.lock(); }
+  next() { $('pause').hidden = true; if (this.ended === 'dead') { this.begin(this.wave, this.kills); return; } this.ended = null; this.state = 'play'; this.k.planted = 0; this.gap = 2; this.lock(); }
+  finish(kind) { this.state = 'over'; this.ride.trigger = false; this.audio.fire(0); this.audio.blaze(0); this.audio.rush(0); this.ended = kind; const best = Math.max(+(store.get('sf-best') || 0), this.kills); store.set('sf-best', best); $('ptitle').textContent = kind === 'dead' ? 'The knight has fallen' : 'The field is quiet'; $('ptext').textContent = `${this.kills} shadows banished. Your best is ${best}.` + (kind === 'win' ? ' More will come if you stay.' : ''); $('resume').textContent = kind === 'dead' ? 'Rise again' : 'Keep watch'; $('pause').hidden = false; $('resume').focus(); if (document.pointerLockElement) document.exitPointerLock(); }
+  say(t, sub = '', time = 3) { const b = $('banner'); b.textContent = t; if (sub) { const s = document.createElement('small'); s.textContent = sub; b.append(s); } b.classList.add('on'); this.bannerT = time; }
+  hud() { $('hp').style.width = this.hp + '%'; $('kills').textContent = this.kills; const n = this.beasts.alive + (this.queue?.length || 0); $('left').textContent = n ? `${n} left in the field` : 'The field is still'; }
+  toggleAir() { this.airOn = !this.airOn; if (this.airOn) { this.hint = 4; $('hint').textContent = 'The whole land. Press M to come back down.'; } }
+  banish(b, dir, steel) { this.beasts.kill(b, dir); this.kills++; if (steel) { this.stop = .075; this.shake = Math.max(this.shake, .28); } this.hud(); if (!this.beasts.alive && !this.queue.length) { this.slow = steel ? .9 : .35; this.gap = 4.5; this.cleared = true; } }
+  swing() {
+    if (this.airOn || this.ride.on) return; const k = this.k; if (!k.startAttack()) return; let best = null, bd = 5.2, bl = 0; this.mark = null; const f = this.wish?.lengthSq() ? this.wish.clone().normalize() : this.fwd; for (const b of this.beasts.list) { if (b.dead) continue; const d = V(b.pos.x - k.pos.x, 0, b.pos.z - k.pos.z), L = d.length(); if (d.normalize().dot(f) > .05 || L < 2) { const s = L - d.dot(f); if (s < bd) { bd = s; best = d; bl = L; this.mark = b; } } }
+    this.aim = Math.atan2((best || f).x, (best || f).z); this.lungeV = best && bl < 5 ? clamp((bl - 1.25) / .34, .4, 9) : k.attack.def.step; this.audio.swing((k.combo - 1) % 3 === 2);
+  }
+  dodge() { const k = this.k; if (this.airOn || this.ride.on || k.dodge > 0 || k.dead || (this.dodgeCool || 0) > 0) return; k.attack = null; k.queue = false; k.dodge = .5; this.dodgeCool = .75; this.dir = this.wish?.lengthSq() ? this.wish.clone().normalize() : V(-Math.sin(k.yaw), 0, -Math.cos(k.yaw)); this.audio.dash(); }
+  bite(b, dir) {
+    const k = this.k; if (k.dead || k.dodge > .08 || k.hurt > .1) return; const up = this.ride.on; this.hp = Math.max(0, this.hp - b.k.dmg * (up ? .5 : 1)); this.calm = 0; k.hurt = .35; this.shake = .5; this.blood = 1; this.stop = .05; this.push = up ? null : dir.clone().multiplyScalar(4.5); if (k.attack && k.attack.t < k.attack.def.from) k.attack = null; this.audio.hurt(); this.hud(); if (this.hp <= 0) { if (up) this.ride.thrown(); k.dead = .001; k.attack = null; this.overT = 2.6; this.audio.horn(false); }
+  }
+  // ---- simulation
+  update(dt) {
+    const k = this.k, W = this.world, on = this.state === 'play'; this.t += dt; const real = dt; if (this.stop > 0) { this.stop -= dt; dt *= .08; } else if (this.slow > 0) { this.slow -= dt; dt *= .3; }
+    this.air = lerp(this.air, this.airOn ? 1 : 0, 1 - Math.exp(-real * 2.2)); const held = this.airOn;
+    if (on && !this.locked && this.mx !== undefined && Math.abs(this.mx) > .86) this.yaw -= Math.sign(this.mx) * (Math.abs(this.mx) - .86) * 14 * real;
+    if (on) { const K = this.keys; if (K.has('ArrowLeft')) this.yaw += real * 2; if (K.has('ArrowRight')) this.yaw -= real * 2; }
+    this.fwd.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); const K = this.keys, mz = (K.has('KeyW') || K.has('ArrowUp') ? 1 : 0) - (K.has('KeyS') || K.has('ArrowDown') ? 1 : 0), mx = (K.has('KeyA') ? 1 : 0) - (K.has('KeyD') ? 1 : 0); this.wish = V();
+    if (on && !held && !k.dead) this.wish.addScaledVector(this.fwd, mz).add(V(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(mx)); if (this.wish.lengthSq()) this.wish.normalize();
+    const run = K.has('ShiftLeft') || K.has('ShiftRight'); let vel = this.wish.clone().multiplyScalar(run ? 6.1 : 3.1), rate = 9, face = this.wish.lengthSq() ? Math.atan2(this.wish.x, this.wish.z) : null; this.dodgeCool = Math.max(0, (this.dodgeCool || 0) - dt);
+    if (k.dodge > 0) { vel = this.dir.clone().multiplyScalar(9.5 * Math.pow(k.dodge / .5, .7)); rate = 30; face = null; } else if (k.attack) { const a = k.attack, m = this.mark; vel.multiplyScalar(.22); if (m && !m.dead && a.t < a.def.to - .08) { const d = V(m.pos.x + m.vel.x * .1 - k.pos.x, 0, m.pos.z + m.vel.z * .1 - k.pos.z), L = d.length(); if (L < 6) { this.aim = Math.atan2(d.x, d.z); this.lungeV = clamp((L - 1.35) / Math.max(.09, a.def.to - .1 - a.t), .3, 9.5); } } if (a.t > a.def.from - .1 && a.t < a.def.to) vel.add(V(Math.sin(this.aim), 0, Math.cos(this.aim)).multiplyScalar(this.lungeV)); face = this.aim; rate = 14; }
+    if (this.ride.on) this.push = null; if (this.push) { vel.add(this.push); this.push.multiplyScalar(Math.exp(-dt * 9)); if (this.push.length() < .1) this.push = null; } k.vel.lerp(vel, 1 - Math.exp(-dt * rate)); if (k.dead) k.vel.multiplyScalar(Math.exp(-dt * 6));
+    const R = this.ride; if (R.on) face = null; else if (on || k.dead) { k.pos.addScaledVector(k.vel, dt); if (W.collide(k.pos, .35) && !(this.edge > 0)) { this.edge = 6; this.say('No further', 'The shadows are in the field behind you.', 2.4); } } this.edge = (this.edge || 0) - dt; if (!R.on) k.pos.y = heightAt(k.pos.x, k.pos.z); R.update(dt, on, held); if (R.on && this.d.edge && !(this.edge > 0)) { this.edge = 6; this.say('No further', 'The shadows are in the field behind you.', 2.4); }
+    const near = this.beasts.list.reduce((m, b) => b.dead ? m : Math.min(m, b.pos.distanceTo(k.pos)), 99); k.combat = lerp(k.combat, near < 13 && on ? 1 : 0, 1 - Math.exp(-dt * 4)); this.audio.tense = near < 25; if (face !== null) { const d = Math.atan2(Math.sin(face - k.yaw), Math.cos(face - k.yaw)); k.yaw += d * (1 - Math.exp(-dt * (k.attack ? 18 : 10))); }
+    k.look = clamp(Math.atan2(Math.sin(this.yaw - k.yaw), Math.cos(this.yaw - k.yaw)), -.9, .9) * (this.state === 'menu' ? 0 : 1); if (k.dead) { k.dead += dt; if (this.overT > 0 && (this.overT -= real) <= 0) this.finish('dead'); }
+    const b0 = k.base.clone(), t0 = (k.reach || k.tip).clone(); k.update(dt); if (k.footfall && on) this.audio.step(run);
+    if (k.striking && !R.on) for (const b of this.beasts.list) { if (b.dead || (b.state === 'form' && b.t < .6)) continue; const hit = this.beasts.touched(b, b0, t0, k.base, k.reach); if (hit) this.banish(b, V(b.pos.x - k.pos.x, 0, b.pos.z - k.pos.z).normalize(), true); }
+    if (!held) this.beasts.update(dt, k, (b, d) => this.bite(b, d)); this.fx.update(dt, this.cam.position, k.base, k.tip, false); this.blaze.update(dt, k.striking && !R.on);
+    if (on && !held && !k.dead) this.waves(dt); this.camera(real); W.update(dt, k.pos, this.cam.position, this.camDir ??= V()); this.scene.fog.density = lerp(.00036, .00020, this.air);
+    this.blood = Math.max(0, (this.blood || 0) - real * 1.6); const low = this.hp < 30 && this.state !== 'menu' ? .35 + Math.sin(this.t * 4) * .1 : 0; $('blood').style.opacity = Math.max(this.blood * .9, low); this.grade.uniforms.uHurt.value = Math.max(this.blood * .5, k.dead ? .8 : low);
+    if (this.bannerT > 0 && (this.bannerT -= real) <= 0) $('banner').classList.remove('on'); if (this.hint > 0 && (this.hint -= real) <= 0) $('hint').textContent = ''; this.marks(); this.audio.ear = { x: k.pos.x, z: k.pos.z, yaw: this.yaw };
+  }
+  waves(dt) {
+    this.calm += dt; if (this.calm > 7 && this.hp < 100) { this.hp = Math.min(100, this.hp + dt * 3); $('hp').style.width = this.hp + '%'; }
+    if (this.queue.length) { this.spawnT -= dt; if (this.spawnT <= 0 && this.beasts.alive < 8) { this.spawnT = .7; const a = this.yaw + (Math.random() - .5) * (this.first ? 1.0 : 3.6), d = this.first ? 15 : 17 + Math.random() * 9; this.first = false; const x = this.k.pos.x + Math.sin(a) * d, z = this.k.pos.z + Math.cos(a) * d, r = Math.hypot(x, z), s = r > LIMIT - 5 ? (LIMIT - 5) / r : 1; this.beasts.spawn(this.queue.shift(), x * s, z * s); this.hud(); } return; }
+    if (this.beasts.alive) return; if (this.cleared) { this.cleared = false; this.wave++; this.hp = Math.min(100, this.hp + 30); this.hud(); if (this.wave === WAVES.length) { this.winT = 2.4; } } if (this.winT > 0) { if ((this.winT -= dt) <= 0) { this.k.planted = 1; this.finish('win'); } return; }
+    this.gap -= dt; if (this.gap <= 0) { this.queue = [...waveOf(this.wave)]; this.spawnT = .2; this.first = true; this.gap = 4; const names = [...new Set(this.queue)].map(n => this.queue.filter(q => q === n).length > 1 ? { wolf: 'wolves', boar: 'boars', stag: 'stags', bear: 'bears' }[n] : 'a ' + n); this.say(NUM[this.wave] ? `The ${NUM[this.wave]} pack` : `Pack ${this.wave + 1}`, names.join(', ').replace(/, ([^,]*)$/, ' and $1').replace(/^./, c => c.toUpperCase())); this.audio.horn(true); this.hud(); }
+  }
+  camera(dt) {
+    const k = this.k, c = this.cam, f = this.fwd; let P, T;
+    if (this.state === 'menu') { const a = k.yaw + .62 + Math.sin(this.t * .09) * .5; T = k.pos.clone().add(V(0, 1.18, 0)); P = T.clone().add(V(Math.sin(a) * 3.3, .22, Math.cos(a) * 3.3)); T.addScaledVector(V(Math.cos(a), 0, -Math.sin(a)), innerWidth > innerHeight ? -.95 : 0); P.y = Math.max(P.y, heightAt(P.x, P.z) + .5); this.camP.copy(k.pos).y += 1.5; }
+    else {
+      const rv = this.ride.view, tgt = k.pos.clone().add(V(0, 1.5 - (k.dead ? .5 : 0), 0)); if (this.ride.on) tgt.lerp(this.ride.r.seat.clone().add(V(0, 2.3, 0)), Math.min(1, rv * 1.3)); { const v = this.fov + rv * 4 + clamp(this.d.speed / 25, 0, 1) * 9 * (this.ride.on ? 1 : 0); this.cam.fov = lerp(this.cam.fov, v, 1 - Math.exp(-dt * 2.5)); this.cam.updateProjectionMatrix(); } $('aim').style.opacity = this.ride.seated && this.state === 'play' ? .85 * (1 - this.air) : 0; this.camP.lerp(tgt, 1 - Math.exp(-dt * 14)); const cp = Math.cos(this.pitch), dir = V(f.x * cp, -Math.sin(this.pitch), f.z * cp), side = V(-f.z, 0, f.x); T = this.camP.clone().addScaledVector(side, .80 * (1 - rv)).add(V(0, .12, 0)); P = T.clone().addScaledVector(dir, -lerp(this.dist, this.rdist ?? 10.5, rv)); const g = heightAt(P.x, P.z) + .35; if (P.y < g) P.y = g; T.addScaledVector(dir, 6);
+      if (this.air > .002) { const a = this.yaw + this.t * .03, R = 175, u = this.air * this.air * (3 - 2 * this.air), AP = k.pos.clone().add(V(-Math.sin(a) * R, 105, -Math.cos(a) * R)), AT = k.pos.clone().add(V(Math.sin(a) * 95, 14, Math.cos(a) * 95)); P.lerp(AP, u); T.lerp(AT, Math.min(1, u * 1.6)); P.y = Math.max(P.y, heightAt(P.x, P.z) + 1); }
+      if (this.shake > .002) { this.shake *= Math.exp(-dt * 8); const s = this.shake * .14; P.x += (Math.random() - .5) * s; P.y += (Math.random() - .5) * s; T.y += (Math.random() - .5) * s * 2; }
+    }
+    c.position.copy(P); c.lookAt(T); c.updateMatrixWorld(); (this.camDir ??= V()); c.getWorldDirection(this.camDir); this.camDir.y = 0; this.camDir.normalize();
+  }
+  marks() { // compass strip, and markers over the land in the world view
+    const c = $('compass'), g = c.getContext('2d'), w = c.width, h = c.height; g.clearRect(0, 0, w, h); if (this.state === 'menu') return; const bg = g.createLinearGradient(0, 0, w, 0); bg.addColorStop(0, 'rgba(8,7,6,0)'); bg.addColorStop(.25, 'rgba(8,7,6,.55)'); bg.addColorStop(.75, 'rgba(8,7,6,.55)'); bg.addColorStop(1, 'rgba(8,7,6,0)'); g.shadowBlur = 0; g.fillStyle = bg; g.fillRect(0, 0, w, h); const span = 1.9, at = a => { const d = Math.atan2(Math.sin(this.yaw - a), Math.cos(this.yaw - a)); return Math.abs(d) < span / 2 ? w / 2 + d / span * w : null; }; g.textAlign = 'center'; g.font = '30px "IM Fell English SC",Georgia,serif'; g.shadowColor = '#000'; g.shadowBlur = 6;
+    for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, x = at(a); if (x === null) continue; g.globalAlpha = 1 - Math.abs(x / w * 2 - 1) ** 2; g.fillStyle = '#efe6d2'; if (i % 4 === 0) g.fillText('NWSE'[i / 4], x, 32); else g.fillRect(x - 1, i % 2 ? 18 : 12, 2, i % 2 ? 8 : 18); }
+    g.globalAlpha = 1; for (const b of this.beasts.list) { if (b.dead) continue; const a = Math.atan2(b.pos.x - this.k.pos.x, b.pos.z - this.k.pos.z), d = Math.atan2(Math.sin(this.yaw - a), Math.cos(this.yaw - a)), x = w / 2 + clamp(d / span, -.485, .485) * w, s = clamp(15 - b.pos.distanceTo(this.k.pos) * .25, 7, 13); g.fillStyle = '#e8843a'; g.beginPath(); g.moveTo(x, 64); g.lineTo(x - s * .8, 64 - s * 1.3); g.lineTo(x + s * .8, 64 - s * 1.3); g.fill(); }
+    if (!this.ride.on) { const a = Math.atan2(this.d.pos.x - this.k.pos.x, this.d.pos.z - this.k.pos.z), d = Math.atan2(Math.sin(this.yaw - a), Math.cos(this.yaw - a)), x = w / 2 + clamp(d / span, -.485, .485) * w; g.fillStyle = '#efe6d2'; g.beginPath(); g.moveTo(x, 66); g.lineTo(x - 7, 57); g.lineTo(x, 48); g.lineTo(x + 7, 57); g.fill(); }
+    const m = $('marks'), q = m.getContext('2d'); q.clearRect(0, 0, m.width, m.height); if (this.air < .5) return; q.globalAlpha = (this.air - .5) * 2; q.font = '18px "IM Fell English",Georgia,serif'; q.textAlign = 'center'; q.shadowColor = '#000'; q.shadowBlur = 6; const put = (p, t, col) => { const v = p.clone().add(V(0, 3, 0)).project(this.cam); if (v.z > 1) return; const x = (v.x + 1) / 2 * m.width, y = (1 - v.y) / 2 * m.height; q.fillStyle = col; q.beginPath(); q.moveTo(x, y); q.lineTo(x - 7, y - 13); q.lineTo(x + 7, y - 13); q.fill(); if (t) q.fillText(t, x, y - 20); }; put(this.k.pos, 'The knight', '#fff3d6'); if (!this.ride.on) put(this.d.pos, 'Your dragon', '#fff3d6'); for (const b of this.beasts.list) if (!b.dead) put(b.pos, '', '#e8843a');
+  }
+  loop(t) { const ms = t - this.last; this.last = t; if (ms <= 0) return; this.watchSpeed(ms); const dt = Math.min(ms / 1000, .05); if (this.state !== 'pause') this.update(dt); this.draw(); }
+}
+boot().catch(e => { console.error(e); $('msg').textContent = 'The game could not start: ' + e.message + '. It needs a browser with WebGL 2 and hardware acceleration turned on.'; });
