@@ -30,11 +30,14 @@ h1,h2,.banner{font-family:"IM Fell English SC",Georgia,serif;font-weight:400;lin
 #aim{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-10px;border:1.5px solid rgba(255,238,205,.9);border-radius:50%;opacity:0;box-shadow:0 0 5px rgba(0,0,0,.7),inset 0 0 4px rgba(0,0,0,.5)}
 #blood{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(110,12,6,.75))}
 #load{position:fixed;inset:0;display:grid;place-content:center;gap:16px;text-align:center;background:var(--night)}#load h1{font-size:clamp(40px,6vw,76px)}#load .bar{width:min(360px,70vw);margin:auto}#load .bar i{background:var(--ember);width:0}
+.logo{display:block;aspect-ratio:932/384}.panel .logo{width:clamp(130px,13vw,200px);flex:none;filter:drop-shadow(0 1px 8px rgba(0,0,0,.7))}#load .logo{width:min(300px,56vw);margin:0 auto 14px}
+@media(max-height:660px){#menu{gap:11px}#menu .logo{width:100px}}
 @media(prefers-reduced-motion:reduce){.banner,.bar i{transition:none}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="orman" viewBox="56 306 932 384"><path fill="#f3e9d2" fill-rule="evenodd" d="M174 424L185 449L201 455L220 430L230 396L216 318L254 360L269 408L262 440L280 420L273 472L260 490L281 514L271 552L282 590L248 592L229 606L221 640L209 678L201 643L188 640L181 650L174 646L174 646L167 650L160 640L147 643L139 678L127 640L119 606L100 592L66 590L77 552L67 514L88 490L75 472L68 420L86 440L79 408L94 360L132 318L118 396L128 430L147 455L163 449L174 424ZM179 600L191 588L193 606L181 625ZM169 600L157 588L155 606L167 625ZM288 452L415 452L440 477L440 551L410 568L451 640L393 640L352 576L352 640L302 640L302 469ZM352 498L352 539L390 524L390 498ZM444 452L517 452L549.5 511L582 452L655 452L638 469L638 640L588 640L588 551L549.5 618L511 551L511 640L461 640L461 469ZM704 452L772 452L829 640L777 640L765 602L704 626L699 640L648 640ZM738 510L718 575L754 561ZM818 452L879 452L927 532L927 469L917 452L977 452L977 640L935 640L882 554L882 640L847 640L832 620L832 469ZM250 508L204 543L199 568L207 577L244 549ZM98 508L144 543L149 568L141 577L104 549Z"/><path fill="#ff5a1f" d="M250 508L204 543L199 568L207 577L244 549ZM98 508L144 543L149 568L141 577L104 549Z"/></symbol></svg>
 <div id="view"></div><canvas id="marks"></canvas><div id="blood"></div>
 <div id="hud" hidden>
   <canvas id="compass" width="1040" height="68"></canvas>
@@ -43,6 +46,7 @@ h1,h2,.banner{font-family:"IM Fell English SC",Georgia,serif;font-weight:400;lin
   <div id="count"><b id="kills">0</b><span id="left"></span></div>
 </div>
 <section class="panel" id="menu" hidden>
+  <svg class="logo" role="img" aria-label="Orman"><use href="#orman"/></svg>
   <h1>The Shadow Field</h1>
   <p>Beasts made of darkness have come to the grassland. One old knight still carries the dragon sword, and one old dragon still answers his call.</p>
   <button class="main" id="play">Draw the sword</button>
@@ -53,7 +57,7 @@ h1,h2,.banner{font-family:"IM Fell English SC",Georgia,serif;font-weight:400;lin
   <div class="row"><button class="main" id="resume">Continue</button><button id="restart">Start again</button></div>
   <div class="row"><label for="quality">Picture quality</label><select id="quality"><option value="auto">Automatic</option><option value="3">Best</option><option value="2">High</option><option value="1">Medium</option><option value="0">Fast</option></select><button id="sound">Sound: on</button></div>
 </section>
-<div id="load"><h1>The Shadow Field</h1><div class="bar"><i id="bar"></i></div><div id="msg">Growing the grass</div></div>
+<div id="load"><svg class="logo" role="img" aria-label="Orman"><use href="#orman"/></svg><h1>The Shadow Field</h1><div class="bar"><i id="bar"></i></div><div id="msg">Growing the grass</div></div>
 <script type="module" src="./js/main.js"></script>
 </body>
 </html>
