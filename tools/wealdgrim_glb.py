@@ -52,7 +52,14 @@ def add(name):
     for mi,mat in enumerate(me.materials):
         s=np.repeat(tm==mi,3)
         if not s.any(): continue
-        v,l=tv[s],tl[s]; extra=None
+        v,l=tv[s],tl[s]
+        if mat.name.endswith('_mail'):                           # whole cloth again: the game tears it link by link, from the hem's share kept in blue
+            v=[]; l=None; b0=int(tv[s].min()); b1=int(tv[s][tv[s]>=b0+442].min())
+            for b in(b0,b1):
+                for i in range(12):
+                    for j in range(33): a=b+i*34+j; v+=[a,a+1,a+35,a,a+35,a+34]
+                col[b:b+442,2]=np.repeat(np.arange(13)/12,34)
+            v=np.array(v,'i')
         if 'moss' in name:                                       # single blades stay whole; body tufts are thinned and widened, and all are shuffled so that he can grow them bit by bit
             I=islands(n,v.reshape(-1,3).tolist()); u,first,inv=np.unique(I,return_index=True,return_inverse=True); cen=np.stack([np.bincount(inv,co[:,k]) for k in range(3)],1)/np.bincount(inv)[:,None]; sz=np.bincount(inv); onhead=cen[:,1]>3.85
             keep=(sz>5)|onhead|(rg.random(len(u))<.55); thin=~((sz>5)|onhead); print('blades',len(u),'kept',keep.sum(),'sizes',np.unique(sz,return_counts=True))
