@@ -29,11 +29,11 @@ export class Audio {
   // where a sound comes from, as seen by the player: [left to right, how loud]
   at(pos) { if (!pos) return [0, 1]; const dx = pos.x - this.ear.x, dz = pos.z - this.ear.z, d = Math.hypot(dx, dz) || 1; return [-(dx * Math.cos(this.ear.yaw) - dz * Math.sin(this.ear.yaw)) / d * .8 * Math.min(1, d / 2), 1 / (1 + d * .09)]; }
   // one sound, once. v: loudness, vary: random change of pitch, wait: seconds from now, land: seconds from now at which its loudest moment falls, gap: shortest time between two of them
-  play(name, { pos, v = 1, vary = 0, wait = 0, land, gap = 0 } = {}) {
+  play(name, { pos, v = 1, vary = 0, rate = 1, wait = 0, land, gap = 0 } = {}) {
     const c = this.c; if (!c) return null; const t = c.currentTime; if (gap && t - (this.last[name] ?? -99) < gap) return null; this.last[name] = t;
     let file = name, skip = 0; const n = SOUNDS[name].takes; if (n) { const was = this.last[name + '#'] ?? -1; let i = Math.random() * (n - 1) | 0; if (i >= was && was >= 0) i++; this.last[name + '#'] = i; file = name + (i + 1); } if (!this.buf[file]) return null;
     if (land !== undefined) { wait = land - SOUNDS[file].peak; if (wait < 0) { skip = -wait; wait = 0; } }
-    const s = c.createBufferSource(), a = c.createGain(), p = c.createStereoPanner(), [pan, near] = this.at(pos), g = SOUNDS[file].g * db(MIX[name]) * v * near; s.buffer = this.buf[file]; s.playbackRate.value = 1 + (Math.random() * 2 - 1) * vary; p.pan.value = clamp(pan, -1, 1);
+    const s = c.createBufferSource(), a = c.createGain(), p = c.createStereoPanner(), [pan, near] = this.at(pos), g = SOUNDS[file].g * db(MIX[name]) * v * near; s.buffer = this.buf[file]; s.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * vary); p.pan.value = clamp(pan, -1, 1);
     if (skip) { a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(g, t + .015); } else a.gain.value = g; s.connect(a).connect(p).connect(this.out); s.start(t + wait, skip);
     return { name, stop(time = .08) { a.gain.cancelScheduledValues(c.currentTime); a.gain.setTargetAtTime(0, c.currentTime, time); s.stop(c.currentTime + time * 6); } };
   }
@@ -75,6 +75,8 @@ export class Audio {
     this.heat = v; this.loop('breath', v, 0, .08); }
   rush(v) { this.loop('rush', v, 0, .25); }
   calm(v, pos) { this.loop('calm', v, this.at(pos)[0], .4); }
+  // ---- Wealdgrim: for now the field's own sounds, played lower
+  giant(what, pos, v = 1) { const S = { step: ['paw', .62, 1.5], swing: ['heavy', .72, 1.1], leap: ['flap', .8, 1.3], slam: ['land', .72, 1.6], thud: ['land', .95, .8], crack: ['hit', .72, .5], grow: ['bear-growl', .62, 1.2], roar: ['bear-bite', .55, 1.5], shrink: ['bear-growl', .8, .8] }[what]; return this.play(S[0], { pos, rate: S[1], v: S[2] * v, vary: .05, gap: what === 'crack' ? .05 : 0 }); }
   // ---- the game itself
   horn() { if (this.c?.currentTime - this.last.horn < 6) return; this.tune?.stop(.2); this.tune = this.play('horn'); }
   defeat() { this.tune?.stop(.2); this.tune = this.play('defeat', { wait: 1.1 }); }

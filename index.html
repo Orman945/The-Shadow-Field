@@ -23,6 +23,7 @@ h1,h2,.banner{font-family:"IM Fell English SC",Georgia,serif;font-weight:400;lin
 #hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 5px rgba(0,0,0,.8)}
 #life{position:absolute;left:28px;bottom:26px;width:min(320px,44vw)}#life span{display:block;font-size:16px;margin-bottom:5px}
 .bar{height:9px;background:rgba(8,7,6,.6);box-shadow:0 0 0 1px rgba(239,230,210,.4)}.bar i{display:block;height:100%;background:linear-gradient(#c4472c,#7d2016);transition:width .18s}
+#life .mana{height:7px;margin-top:9px}#life .mana i{background:linear-gradient(#9fb36a,#51682f)}#life #mtext{margin:5px 0 0;font-size:15px}#life #mtext:empty{display:none}
 #count{position:absolute;right:28px;bottom:22px;text-align:right}#count b{font:400 40px/1 "IM Fell English SC",Georgia,serif;display:block}
 #compass{position:absolute;top:16px;left:50%;transform:translateX(-50%);width:min(520px,72vw);height:34px}
 .banner{position:absolute;top:24%;left:0;right:0;text-align:center;font-size:clamp(34px,5vw,64px);opacity:0;transition:opacity .7s}.banner.on{opacity:1}.banner small{display:block;font:18px/1.5 "IM Fell English",Georgia,serif;margin-top:8px}
@@ -42,7 +43,7 @@ h1,h2,.banner{font-family:"IM Fell English SC",Georgia,serif;font-weight:400;lin
 <div id="hud" hidden>
   <canvas id="compass" width="1040" height="68"></canvas>
   <div class="banner" id="banner" role="status"></div><div id="hint"></div><div id="aim"></div>
-  <div id="life"><span>The old knight</span><div class="bar"><i id="hp" style="width:100%"></i></div></div>
+  <div id="life"><span id="who">The old knight</span><div class="bar"><i id="hp" style="width:100%"></i></div><div class="bar mana" role="img" aria-label="Mana"><i id="mana" style="width:0"></i></div><span id="mtext"></span></div>
   <div id="count"><b id="kills">0</b><span id="left"></span></div>
 </div>
 <section class="panel" id="menu" hidden>
@@ -50,7 +51,7 @@ h1,h2,.banner{font-family:"IM Fell English SC",Georgia,serif;font-weight:400;lin
   <h1>The Shadow Field</h1>
   <p>Beasts made of darkness have come to the grassland. One old knight still carries the dragon sword, and one old dragon still answers his call.</p>
   <button class="main" id="play">Draw the sword</button>
-  <dl class="keys"><dt>W A S D</dt><dd>walk, hold Shift to run</dd><dt>Mouse</dt><dd>look around, wheel to zoom</dd><dt>Left click</dt><dd>swing, click again to chain three blows</dd><dt>Space</dt><dd>dodge through an attack</dd><dt>E</dt><dd>call your dragon, climb on, get off</dd><dt>On his back</dt><dd>Space to rise, C to descend, hold left click for fire</dd><dt>M</dt><dd>rise up and view the whole land</dd><dt>Esc</dt><dd>pause</dd></dl>
+  <dl class="keys"><dt>W A S D</dt><dd>walk, hold Shift to run</dd><dt>Mouse</dt><dd>look around, wheel to zoom</dd><dt>Left click</dt><dd>swing, click again to chain three blows</dd><dt>Space</dt><dd>dodge through an attack</dd><dt>E</dt><dd>call your dragon, climb on, get off</dd><dt>On his back</dt><dd>Space to rise, C to descend, hold left click for fire</dd><dt>Q</dt><dd>with full mana, become Wealdgrim for a minute</dd><dt>As Wealdgrim</dt><dd>left click to strike, Space to leap and break the ground</dd><dt>M</dt><dd>rise up and view the whole land</dd><dt>Esc</dt><dd>pause</dd></dl>
 </section>
 <section class="panel" id="pause" hidden>
   <h2 id="ptitle">Paused</h2><p id="ptext"></p>

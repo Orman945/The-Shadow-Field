@@ -49,3 +49,7 @@ Then open http://localhost:8000. Opening `index.html` by double click does not w
 - Bark textures from [Poly Haven](https://polyhaven.com/license) and [TextureCan](https://texturecan.com/terms), both CC0
 - Sound effects made with [ElevenLabs](https://elevenlabs.io)
 - The IM Fell English fonts load from Google Fonts
+
+## Wealdgrim
+
+With full mana (eight banished shadows) Q turns the knight into Wealdgrim, a moss giant, for sixty seconds. The numbers to play with are at the top of `js/giant.js`; `js/rubble.js` holds the flying pieces and the cracks in the ground. The model is made by `tools/wealdgrim_glb.py` from the Blender file.

@@ -64,9 +64,11 @@ function plantAtlas() { // four wild plants: seed head, daisy, knapweed, dry sta
 }
 
 // ---------- shared shader code ----------
-export const shared = { uTime: { value: 0 }, uNoise: { value: null }, uHeight: { value: null }, uShade: { value: null }, uTurf: { value: null }, uHero: { value: new THREE.Vector3() }, uCenter: { value: new THREE.Vector3() }, uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() } };
+export const shared = { uTime: { value: 0 }, uNoise: { value: null }, uHeight: { value: null }, uShade: { value: null }, uTurf: { value: null }, uHero: { value: new THREE.Vector3() }, uCenter: { value: new THREE.Vector3() }, uStep: { value: 1 }, uShock: { value: new THREE.Vector4(0, 0, 9, 0) }, uBare: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 0, 0)) }, uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() } };
 const v3 = v => `vec3(${v.x.toFixed(5)},${v.y.toFixed(5)},${v.z.toFixed(5)})`;
-const LAND = /* glsl */`
+// A ring that runs out through the ground from a heavy blow: x and z of the blow, its age, its strength.
+const SHOCK = /* glsl */`uniform vec4 uShock; float shock(vec2 p){ float d=distance(p,uShock.xy), s=d-uShock.z*17.; return uShock.w*exp(-s*s*.22)*exp(-d*.13)*smoothstep(1.1,.2,uShock.z); }\n`;
+export const LAND = /* glsl */`
 uniform sampler2D uNoise, uShade; uniform float uTime; uniform vec3 uHero;
 vec3 meadow(vec2 p, out float dry){
   float a=texture2D(uNoise,p/310.).r, b=texture2D(uNoise,p/73.+.3).g, c=texture2D(uNoise,p/11.).b;
@@ -164,7 +166,7 @@ export class World {
     const m = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: .75 });
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, shared);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz; vUp=normal.y;');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vUp;\n' + SHOCK).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y+=shock(position.xz)*.30; vW=(modelMatrix*vec4(position,1.)).xyz; vUp=normal.y;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vUp; uniform sampler2D uTurf;' + LAND)
         .replace('#include <color_fragment>', `float dry; vec3 mc=meadow(vW.xz,dry); float dist=length(vViewPosition);
           vec3 t1=texture2D(uTurf,vW.xz/2.3).rgb, t2=texture2D(uTurf,vW.zx/13.7+.2).rgb; vec3 tx=mix(t1*t2*12.,t2*4.,smoothstep(18.,80.,dist)); tx=mix(tx,vec3(1.),smoothstep(120.,420.,dist)*.75);
@@ -212,7 +214,7 @@ export class World {
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, shared);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-attribute vec4 off; attribute vec3 blade; uniform sampler2D uHeight; uniform vec3 uCenter; varying float vT; varying vec3 vTint; varying vec3 vW; varying float vL;` + LAND)
+attribute vec4 off; attribute vec3 blade; uniform sampler2D uHeight; uniform vec3 uCenter; varying float vT; varying vec3 vTint; varying vec3 vW; varying float vL; uniform float uStep; uniform vec3 uBare[8];` + SHOCK + LAND)
         .replace('#include <begin_vertex>', `
 vec2 root=mod(off.xy-uCenter.xz,${F(tile)})+uCenter.xz-${F(tile / 2)}; float cd=distance(root,uCenter.xz);
 float gone=smoothstep(${F(farR)},${F(farR * .8)},cd+off.z*${F(farR * .12)})${near ? `*smoothstep(${F(near * .8)},${F(near * 1.25)},cd+off.w*${F(near * .2)})` : ''};
@@ -221,7 +223,9 @@ float lush=texture2D(uNoise,root/23.).g, h=${F(tall)}*(.45+.75*off.z)*(.55+.95*l
 float ca=cos(off.w*6.283), sa=sin(off.w*6.283); vec3 lp=position; lp.xz=mat2(ca,-sa,sa,ca)*lp.xz*smoothstep(0.,.25,gone)*(${map ? '1.' : '.75+.6*off.z'}); float t=blade.x;
 vec2 wq=root/46.-uTime*vec2(.085,.05); float gust=texture2D(uNoise,wq).r, flut=sin(uTime*(3.+off.z*2.5)+off.w*40.+root.x*.6);
 vec2 lean=vec2(cos(off.z*50.),sin(off.z*50.))*.30+vec2(.86,.5)*(gust*1.5-.45)+flut*.05;
-vec2 away=root-uHero.xz; float hd=length(away), press=(1.-smoothstep(.15,.85,hd))*step(abs(hgt-uHero.y),1.5); lean+=away/max(hd,.05)*press*1.6; h*=1.-press*.55;
+vec2 away=root-uHero.xz; float hd=length(away), press=(1.-smoothstep(.15*uStep,.85*uStep,hd))*step(abs(hgt-uHero.y),1.5); lean+=away/max(hd,.05)*press*1.6; h*=1.-press*.55;
+float sk=shock(root); hgt+=sk*.30; lean+=normalize(root-uShock.xy+.001)*sk*1.7;
+for(int i=0;i<8;i++) if(uBare[i].z>0.){ vec2 bv=root-uBare[i].xy; float bd=length(bv)/uBare[i].z, bp=1.-smoothstep(.62,1.12,bd+(off.w-.5)*.34); h*=1.-bp*.90; lean+=bv/max(length(bv),.05)*bp*1.4; }
 float b2=t*t; transformed=vec3(root.x+lp.x+lean.x*b2*h, hgt+lp.y*h*(1.-.22*b2*dot(lean,lean)), root.y+lp.z+lean.y*b2*h);
 vT=t; vW=transformed; vL=landLight(root); vTint=mix(mc*${map ? '1.' : near > 20 ? '.9' : '.6'},mc*mix(vec3(1.25,1.32,1.1),vec3(1.35,1.25,1.05),dry),t)*(.78+.44*off.w);`.replace('transformed=', 'vec3 transformed='))
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(vec3(sin(blade.y+off.w*6.283)*.32,1.,cos(blade.y+off.w*6.283)*.32));');

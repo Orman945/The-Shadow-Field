@@ -8,17 +8,17 @@ const ease = t => t * t * (3 - 2 * t);
 // ---------- how he walks, jogs and runs ----------
 // One full cycle of a leg. Contact is at 0; `duty` is the share of the cycle the foot is on the ground. Distances in metres from under the hip.
 // swing: [share of the swing, forward, height of the ankle above standing, pitch of the foot (toes down is positive)]
-const GAIT = {
+export const GAIT = {
   walk: { stride: 1.45, duty: .61, front: .42, heel: -.30, toe: .62, bob: .016, swing: [[.28, -.30, .15, .62], [.60, .12, .07, .02], [.86, .43, .05, -.28]] },
   jog: { stride: 2.25, duty: .37, front: .33, heel: -.10, toe: .72, bob: -.030, swing: [[.26, -.47, .27, 1.10], [.52, -.05, .27, .62], [.76, .33, .17, .02], [.92, .39, .05, -.12]] },
   run: { stride: 3.70, duty: .27, front: .37, heel: -.04, toe: .85, bob: -.042, swing: [[.24, -.62, .42, 1.45], [.50, -.08, .46, 1.00], [.74, .42, .30, .20], [.91, .50, .10, -.10]] },
 };
 GAIT.walk.swing.splice(1, 0, [.44, -.09, .11, .30]); // the same number of keys as the others, so that they can be blended
 const BALL = [.135, -.085], HEEL = [-.06, -.085]; // from the ankle: forward, up
-const blendGait = (a, b, u) => { const o = {}; for (const k in a) o[k] = k === 'swing' ? a.swing.map((q, i) => q.map((v, j) => lerp(v, b.swing[i][j], u))) : lerp(a[k], b[k], u); return o; };
+export const blendGait = (a, b, u) => { const o = {}; for (const k in a) o[k] = k === 'swing' ? a.swing.map((q, i) => q.map((v, j) => lerp(v, b.swing[i][j], u))) : lerp(a[k], b[k], u); return o; };
 // The ankle for a foot pitched about its ball (toes down) or its heel (toes up), where the sole's middle is `x` forward of the hip.
 const rolled = (x, pitch) => { const [f, h] = pitch > 0 ? BALL : HEEL, c = Math.cos(pitch), n = Math.sin(pitch); return [x + f - f * c - h * n, h + f * n - h * c, pitch]; };
-function footAt(g, u) { // forward, height above standing, pitch
+export function footAt(g, u) { // forward, height above standing, pitch
   const span = g.stride * g.duty, sole = v => { const x = g.front - span * v, roll = v < .16 ? lerp(g.heel, 0, ease(v / .16)) : v > .50 ? g.toe * Math.pow((v - .50) / .50, 1.6) : 0; return rolled(x, roll); };
   if (u < g.duty) return sole(u / g.duty);
   const q = (u - g.duty) / (1 - g.duty), k = (1 - g.duty) / g.duty, e0 = sole(1), b0 = sole(.96), e1 = sole(0), b1 = sole(.04), keys = [[0, ...e0], ...g.swing, [1, ...e1]]; let i = 0; while (i < keys.length - 2 && q > keys[i + 1][0]) i++;
@@ -52,12 +52,12 @@ class Cloth {
   shift(d) { for (const a of this.p) a.add(d); for (const a of this.o) a.add(d); }
   step(dt, mat, caps, wind, ground, keep) {
     const O = V().setFromMatrixPosition(mat), F = V(0, 0, 1).transformDirection(mat).multiplyScalar(keep); F.y = 0; F.normalize(); // the cloth stays on its own side of the body
-    const { p, o, w, h } = this, t = V(), d = V(); for (let i = 0; i < w; i++) { this.anchor(i / (w - 1), t); t.applyMatrix4(mat); if (this.fresh) for (let j = 0; j < h; j++) { p[j * w + i].copy(t); p[j * w + i].y -= j * .08; o[j * w + i].copy(p[j * w + i]); } p[i].copy(t); }
-    this.fresh = false; const T = shared.uTime.value;
-    for (let k = w; k < p.length; k++) { const a = p[k], b = o[k]; t.copy(a); const damp = .972, gust = .6 + .8 * Math.sin(T * 1.7 + a.y * 3 + k * .13) * Math.sin(T * .9 + a.x); a.x += clamp((a.x - b.x) * damp, -.075, .075) + wind.x * gust * dt * dt; a.y += clamp((a.y - b.y) * damp, -.12, .12) + (-13 + wind.y * gust) * dt * dt; a.z += clamp((a.z - b.z) * damp, -.075, .075) + wind.z * gust * dt * dt; b.copy(t); }
+    const { p, o, w, h } = this, t = V(), d = V(); for (let i = 0; i < w; i++) { this.anchor(i / (w - 1), t); t.applyMatrix4(mat); if (this.loose) continue; if (this.fresh) for (let j = 0; j < h; j++) { p[j * w + i].copy(t); p[j * w + i].y -= j * .08; o[j * w + i].copy(p[j * w + i]); } p[i].copy(t); }
+    this.fresh = false; const T = shared.uTime.value, held = this.loose ? 0 : w; // a loose cloth has torn off and blows away
+    for (let k = held; k < p.length; k++) { const a = p[k], b = o[k]; t.copy(a); const damp = .972, gust = .6 + .8 * Math.sin(T * 1.7 + a.y * 3 + k * .13) * Math.sin(T * .9 + a.x); a.x += clamp((a.x - b.x) * damp, -.075, .075) + wind.x * gust * dt * dt; a.y += clamp((a.y - b.y) * damp, -.12, .12) + (-13 + wind.y * gust) * dt * dt; a.z += clamp((a.z - b.z) * damp, -.075, .075) + wind.z * gust * dt * dt; b.copy(t); }
     for (let it = 0; it < 6; it++) {
-      for (const c of this.c) { const a = p[c[0]], b = p[c[1]]; d.subVectors(b, a); const L = d.length() || 1e-5, wa = c[0] < w ? 0 : 1, wb = c[1] < w ? 0 : 1; if (!(wa + wb)) continue; d.multiplyScalar((L - c[2]) / L * (c[3] || 1) / (wa + wb)); if (wa) a.add(d); if (wb) b.sub(d); }
-      if (it % 2) for (let k = w; k < p.length; k++) { const a = p[k], s = (a.x - O.x) * F.x + (a.z - O.z) * F.z; if (s < .10) a.addScaledVector(F, (.10 - s) * .6); for (const c of caps) { d.subVectors(a, c.a); const u = clamp(d.dot(c.ab) / c.l2, 0, 1); t.copy(c.a).addScaledVector(c.ab, u); d.subVectors(a, t); const L = d.length(); if (L < c.r) a.copy(t).addScaledVector(d, c.r / (L || 1e-5)); } if (a.y < ground + .03) a.y = ground + .03; }
+      for (const c of this.c) { const a = p[c[0]], b = p[c[1]]; d.subVectors(b, a); const L = d.length() || 1e-5, wa = c[0] < held ? 0 : 1, wb = c[1] < held ? 0 : 1; if (!(wa + wb)) continue; d.multiplyScalar((L - c[2]) / L * (c[3] || 1) / (wa + wb)); if (wa) a.add(d); if (wb) b.sub(d); }
+      if (it % 2 && this.loose) { for (const a of p) if (a.y < ground + .05) { a.y = ground + .05; } } else if (it % 2) for (let k = w; k < p.length; k++) { const a = p[k], s = (a.x - O.x) * F.x + (a.z - O.z) * F.z; if (s < .10) a.addScaledVector(F, (.10 - s) * .6); for (const c of caps) { d.subVectors(a, c.a); const u = clamp(d.dot(c.ab) / c.l2, 0, 1); t.copy(c.a).addScaledVector(c.ab, u); d.subVectors(a, t); const L = d.length(); if (L < c.r) a.copy(t).addScaledVector(d, c.r / (L || 1e-5)); } if (a.y < ground + .03) a.y = ground + .03; }
     }
   }
   sync() { const a = this.geo.attributes.position; for (let i = 0; i < this.p.length; i++) a.setXYZ(i, this.p[i].x, this.p[i].y, this.p[i].z); a.needsUpdate = true; this.geo.computeVertexNormals(); }
@@ -77,33 +77,42 @@ function woolTexture(seed, base, emblem) {
   for (let i = 0; i < 13; i++) { g.beginPath(); g.ellipse(40 + r() * 432, 400 + r() * 320, 2 + r() * 7, 5 + r() * 26, (r() - .5) * .5, 0, 7); g.fill(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-function armour(name) {
+// How a plate cracks: the edges of 3D cells, bent by noise, opening in more and more places as `uCrack` goes from 0 to 1.
+const CRACKS = `uniform float uCrack; float gCrack=0., gLip=0.;
+vec3 ck3(vec3 p){ return fract(sin(vec3(dot(p,vec3(127.1,311.7,74.7)),dot(p,vec3(269.5,183.3,246.1)),dot(p,vec3(113.5,271.9,124.6))))*43758.5453); }
+void crackAt(vec3 q){ if(uCrack<.004) return; float reach=smoothstep(.60-uCrack*.22,.72-uCrack*.24,texture2D(uNoise,q.xy*1.15+q.z*.8+.31).g); if(reach<.01) return;
+ vec3 p=q*7.2+(tri(q*2.3)-.5)*1.3+(tri(q*7.)-.5)*.22, c=floor(p), f=fract(p), r0=vec3(0.); float d1=9., e=9.; for(int k=-1;k<=1;k++) for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec3 g=vec3(float(i),float(j),float(k)), r=g+ck3(c+g)-f; float d=dot(r,r); if(d<d1){ d1=d; r0=r; } }
+ for(int k=-1;k<=1;k++) for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec3 g=vec3(float(i),float(j),float(k)), r=g+ck3(c+g)-f, d=r-r0; if(dot(d,d)>1e-4) e=min(e,dot(.5*(r0+r),normalize(d))); }
+ float w=(.010+.050*uCrack*smoothstep(.30,.65,texture2D(uNoise,q.zy*2.3+.6).g))*reach, aa=fwidth(e)+.004; gCrack=(1.-smoothstep(w-aa,w+aa,e))*smoothstep(0.,.25,reach); gLip=(1.-smoothstep(w,w+.022,e))*reach*(1.-gCrack); }
+`;
+export function armour(name, crack = { value: 0 }, unit = 1) { // unit: metres in one step of the mesh's own numbers
   const D = { steel: [0x37342f, 1, .44], trim: [0x8a6a3c, 1, .42], mail: [0x33312e, .9, .5], leather: [0x2b1d14, 0, .72], hair: [0xa9a49b, 0, .62], void: [0x020203, 0, 1], skin: [0x8a6552, 0, .6] }[name] || [0x444444, 1, .5];
-  const m = new THREE.MeshStandardMaterial({ color: D[0], metalness: D[1], roughness: D[2], vertexColors: true, side: name === 'steel' ? THREE.DoubleSide : THREE.FrontSide, envMapIntensity: name === 'void' ? 0 : name === 'hair' ? .6 : .85 });
-  const metal = name === 'steel' || name === 'trim';
+  const m = new THREE.MeshStandardMaterial({ name, color: D[0], metalness: D[1], roughness: D[2], vertexColors: true, side: name === 'steel' ? THREE.DoubleSide : THREE.FrontSide, envMapIntensity: name === 'void' ? 0 : name === 'hair' ? .6 : .85 });
+  const metal = name === 'steel' || name === 'trim', solid = metal || name === 'leather';
   m.onBeforeCompile = s => {
-    s.uniforms.uNoise = shared.uNoise; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO, vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position; vON=normal;');
+    s.uniforms.uNoise = shared.uNoise; s.uniforms.uCrack = crack; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO, vON;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvO=position*${unit.toFixed(3)}; vON=normal;${name === 'mail' && unit !== 1 ? ` transformed+=normal*${(.022 / unit).toFixed(5)};` : ''}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vO, vON; uniform sampler2D uNoise; float gRough=0.; float gMetal=1.;
-vec3 tri(vec3 p){ vec3 w=pow(abs(normalize(vON)),vec3(4.)); w/=w.x+w.y+w.z; return texture2D(uNoise,p.zy).rgb*w.x+texture2D(uNoise,p.xz).rgb*w.y+texture2D(uNoise,p.xy).rgb*w.z; }`)
-      .replace('#include <color_fragment>', `float wear=vColor.r, ao=vColor.g; vec3 n1=tri(vO*1.7+.13), n2=tri(vO*6.1); vec3 st=tri(vO*vec3(9.,1.3,9.)+.7);
+vec3 tri(vec3 p){ vec3 w=pow(abs(normalize(vON)),vec3(4.)); w/=w.x+w.y+w.z; return texture2D(uNoise,p.zy).rgb*w.x+texture2D(uNoise,p.xz).rgb*w.y+texture2D(uNoise,p.xy).rgb*w.z; }
+${solid ? CRACKS : ''}`)
+      .replace('#include <color_fragment>', `float wear=vColor.r*${unit === 1 ? '1.' : '.72'}, ao=vColor.g; vec3 n1=tri(vO*1.7+.13), n2=tri(vO*6.1); vec3 st=tri(vO*vec3(9.,1.3,9.)+.7);
 ${metal ? `float edge=smoothstep(.30,.75,wear+(n2.b-.5)*.5); float rust=smoothstep(.56,.70,n1.g*.6+n2.g*.4+(1.-ao)*.25); float soot=smoothstep(.40,.66,n1.r);
  float scr=smoothstep(.66,.74,st.b)*.5+smoothstep(.69,.72,n2.b)*.35;
  diffuseColor.rgb*=mix(.62,1.15,soot); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${name === 'steel' ? '.46,.43,.39' : '.78,.58,.32'}),clamp(edge*.85+scr*.12,0.,1.)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.062,.030)*(.6+n2.b),rust*.72*(1.-edge)); gMetal=1.-rust*.65; gRough=(n2.g-.5)*.34+rust*.35-edge*.08+(1.-soot)*.10;`
         : name === 'mail' ? `vec3 an=abs(normalize(vON)); vec2 mu=(an.z>an.x?vO.xy:vO.zy)*105.; if(an.y>.8) mu=vO.xz*105.; mu.x+=.5*step(1.,mod(mu.y,2.)); vec2 mf=fract(mu)-.5; float rr=length(mf*vec2(1.,1.15)); float ringv=smoothstep(.12,.30,rr)*(1.-smoothstep(.42,.56,rr)); float aa=clamp(1.6-fwidth(mu.y)*1.6,0.,1.); diffuseColor.rgb*=mix(.75,ringv*1.9+.06,aa)*(.7+n1.g*.6); gRough=(n2.g-.5)*.2;`
           : name === 'hair' ? 'diffuseColor.rgb*=.55+.75*st.b; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.18,.16),smoothstep(.52,.7,n1.g)*.55);' : 'diffuseColor.rgb*=.55+n2.b*.9; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.13,.085),wear*.6);'}
-diffuseColor.rgb*=mix(.35,1.,ao);`)
+diffuseColor.rgb*=mix(.35,1.,ao);${solid ? ` crackAt(vO); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${name === 'leather' ? '.10,.065,.04' : '.50,.46,.41'}),gLip*.62); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.004,.0035,.003),gCrack); gRough+=gCrack*.6; gMetal*=1.-gCrack;` : ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(roughness+gRough,.18,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=metalness*gMetal;')
-      .replace('#include <normal_fragment_maps>', metal ? `{ vec3 e=vec3(.02,0.,0.); float h0=tri(vO*2.6).g; vec3 gd=vec3(tri((vO+e.xyy)*2.6).g-h0,tri((vO+e.yxy)*2.6).g-h0,tri((vO+e.yyx)*2.6).g-h0); normal=normalize(normal-mat3(viewMatrix)*gd*.55); }` : '')
-      .replace('#include <opaque_fragment>', 'outgoingLight*=mix(.6,1.,vColor.g);\n#include <opaque_fragment>');
+      .replace('#include <normal_fragment_maps>', metal ? `{ vec3 e=vec3(.02,0.,0.); float h0=tri(vO*2.6).g; vec3 gd=vec3(tri((vO+e.xyy)*2.6).g-h0,tri((vO+e.yxy)*2.6).g-h0,tri((vO+e.yyx)*2.6).g-h0); normal=normalize(normal-mat3(viewMatrix)*gd*.55); if(gLip>.001) normal=normalize(normal+cross(normal,normalize(vec3(dFdx(gLip),dFdy(gLip),.02)))*gLip*.35); }` : '')
+      .replace('#include <opaque_fragment>', solid ? 'outgoingLight*=mix(.6,1.,vColor.g)*(1.-gCrack*.9);\n#include <opaque_fragment>' : 'outgoingLight*=mix(.6,1.,vColor.g);\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => 'arm' + name; return m;
+  m.customProgramCacheKey = () => 'arm' + name + unit; return m;
 }
 
 export class Knight {
   constructor(scene, gltf, sword) {
-    this.root = new THREE.Group(); scene.add(this.root); this.n = {}; const mats = {};
-    gltf.scene.traverse(o => { if (o.isMesh) { const k = o.material.name; o.material = mats[k] ??= armour(k); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } if (o.name) this.n[o.name] = o; });
+    this.root = new THREE.Group(); scene.add(this.root); this.n = {}; this.crack = { value: 0 }; const mats = {};
+    gltf.scene.traverse(o => { if (o.isMesh) { const k = o.material.name; o.material = mats[k] ??= armour(k, this.crack); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } if (o.name) this.n[o.name] = o; });
     this.root.add(gltf.scene); this.bind = {}; for (const k in this.n) this.bind[k] = this.n[k].position.clone();
     this.sword = new THREE.Group(); const sm = sword.scene; sm.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; o.material.envMapIntensity = 1.5; } }); sm.position.y = .055; this.sword.add(sm); scene.add(this.sword);
     const n = this.n;
@@ -183,12 +192,15 @@ export class Knight {
     const back = swing, pump = lerp(1, 1.25, fast), free = V(.33 - J * (.035 - back * .05), .90 + J * (.20 - back * .13 * pump) - crouch * .8 + bob * .8, .06 - back * lerp(.15, .25 * pump, J) + J * .13).applyQuaternion(body).add(this.root.position), fd = V(-.1, lerp(-.15, .85, J), lerp(.95, .50, J)).normalize().applyQuaternion(body), on = gp.clone().addScaledVector(D, -.094), tw = ease(clamp(c.two, 0, 1)) * (1 - ru); if (R) { free.lerp(R.horn, ru); fd.lerp(V(-.9, .1, .3).applyQuaternion(body), ru).normalize(); } hand('L', free.lerp(on, tw), fd.lerp(D, tw).normalize());
     for (const k of ['L', 'R']) { const q = n['arm' + k].quaternion, id = Q(); n['pauld' + k].quaternion.copy(id.slerp(q, .42)); n['pauld' + k].updateMatrixWorld(true); }
     this.base.copy(gp).addScaledVector(D, .12); this.tip.copy(gp).addScaledVector(D, .955); this.reach = gp.clone().addScaledVector(D, 1.22);
-    // ---- cloth at a fixed step
+    this.drape(dt, wasAt);
+    this.hurt = Math.max(0, this.hurt - dt); this.dodge = Math.max(0, this.dodge - dt);
+  }
+  drape(dt, wasAt) { // cloth, at a fixed step
+    const n = this.n, R = this.ride, ru = R ? ease(clamp(R.u, 0, 1)) : 0, T = this.time;
     this.acc = Math.min(this.acc + dt, .05); const cap = (a, b, r) => { const ab = b.clone().sub(a); return { a, ab, l2: ab.lengthSq() || 1e-6, r }; }, w = k => n[k].getWorldPosition(V());
     const off = (k, x, y, z) => V(x, y, z).applyMatrix4(n[k].matrixWorld), caps = [cap(off('chest', .07, .16, -.0), off('chest', -.07, .16, 0), .165), cap(off('chest', 0, .1, 0), off('hips', 0, 0, .0), .168), cap(off('hips', .07, -.02, 0), off('hips', -.07, -.02, 0), .150)]; for (const k of ['L', 'R']) { caps.push(cap(w('thigh' + k), w('shin' + k), .108), cap(w('shin' + k), w('foot' + k), .085)); caps.push(cap(w('arm' + k), w('fore' + k), .08)); }
     const wind = V(3.4, .2, 2.0).multiplyScalar(1 + .5 * Math.sin(T * .6)).addScaledVector(this.vel.clone().clampLength(0, R ? 13 : 5), -.9), gy = R ? this.root.position.y + .55 * ru : this.pos.y; if (R) { const mv2 = this.root.position.clone().sub(wasAt); for (const c of [this.cape, this.front, this.back]) c.shift(mv2); } while (this.acc >= 1 / 60) { this.acc -= 1 / 60; this.cape.step(1 / 60, n.chest.matrixWorld, caps, wind, gy, -1); this.front.step(1 / 60, n.hips.matrixWorld, caps, wind, gy, 1); this.back.step(1 / 60, n.hips.matrixWorld, caps, wind, gy, -1); }
     this.cape.sync(); this.front.sync(); this.back.sync();
-    this.hurt = Math.max(0, this.hurt - dt); this.dodge = Math.max(0, this.dodge - dt);
   }
-  reset(x, z) { this.pos.set(x, heightAt(x, z), z); this.vel.set(0, 0, 0); this.attack = null; this.queue = false; this.dead = 0; this.hurt = 0; this.dodge = 0; for (const c of [this.cape, this.front, this.back]) c.fresh = true; }
+  reset(x, z) { this.pos.set(x, heightAt(x, z), z); this.vel.set(0, 0, 0); this.attack = null; this.queue = false; this.dead = 0; this.hurt = 0; this.dodge = 0; this.crack.value = 0; for (const c of [this.cape, this.front, this.back]) { c.fresh = true; c.loose = false; c.mesh.visible = true; } }
 }
