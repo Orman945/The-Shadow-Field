@@ -19,6 +19,8 @@ A 3D action game that runs in the browser, made with [three.js](https://threejs.
 | Space | Dodge through an attack |
 | E | Call the dragon, climb on, get off |
 | On his back | Space to rise, C to descend, hold left click for fire |
+| Q | With full mana, become Wealdgrim for a minute; again to turn back |
+| As Wealdgrim | Left click to strike, Space to leap and break the ground |
 | M | View the whole land |
 | Esc | Pause |
 
@@ -47,6 +49,7 @@ Then open http://localhost:8000. Opening `index.html` by double click does not w
 - [three.js](https://github.com/mrdoob/three.js), MIT, see `licenses/three.js.txt`
 - Trees generated with [ez-tree](https://github.com/dgreenheck/ez-tree), MIT, see `licenses/ez-tree.txt`
 - Bark textures from [Poly Haven](https://polyhaven.com/license) and [TextureCan](https://texturecan.com/terms), both CC0
+- Wealdgrim's body starts from the [MakeHuman](http://www.makehumancommunity.org) base mesh, CC0, see `licenses/makehuman-base-mesh.txt`
 - Sound effects made with [ElevenLabs](https://elevenlabs.io)
 - The IM Fell English fonts load from Google Fonts
 
