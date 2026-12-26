@@ -8,17 +8,18 @@ export class Riding {
   constructor(game, dragon, flame) { this.g = game; this.d = dragon; this.fl = flame; this.r = null; this.view = 0; this.trigger = false; this.tip = ''; }
   get on() { return !!this.r; }
   get seated() { return !!this.r && this.r.dir > 0; }
+  get moving() { return !!this.r && (this.r.dir < 0 || this.r.u < 1); }
   reset(x, z, yaw) { this.r = null; this.g.k.ride = null; this.g.k.girth = 0; this.g.k.high = 0; this.trigger = false; this.d.reset(x, z, yaw); this.fl.p.length = 0; }
   distance() { return Math.hypot(this.d.pos.x - this.g.k.pos.x, this.d.pos.z - this.g.k.pos.z); }
   key() { // E: climb on, get off, or call him over
-    const g = this.g, k = g.k, d = this.d; if (g.airOn || k.dead) return; if (g.giant.on) { this.say('Wealdgrim is too heavy for the dragon.', 2.5); return; }
+    const g = this.g, k = g.k, d = this.d; if (g.airOn || k.dead) return; const G = g.giant; if (G.on && (G.state !== 'free' || G.act)) return; // not in the middle of the change or a blow
     if (this.r) { if (this.r.u < 1 || this.r.dir < 0) return; if (d.air || d.launch > 0) { this.say('Hold C to come down first.', 2.5); return; } this.off(); return; }
     if (this.distance() < 4.8 && d.grounded && d.speed < 2.5) { this.up(); return; } d.call(k.pos); d.roar = .9; g.audio.roar(d.pos); this.say('He heard you.', 2.5);
   }
   say(t, s) { this.g.hint = s; document.getElementById('hint').textContent = t; }
-  up() { const k = this.g.k, d = this.d; k.attack = null; k.queue = false; k.dodge = 0; k.planted = 0; d.goal = null; d.ridden = true; Object.assign(d.ctl, { speed: 0, lift: 0, fire: false, aim: null, yaw: d.yaw }); this.r = k.ride = { u: 0, dir: 1, p0: k.root.position.clone(), q0: k.root.quaternion.clone(), f0L: k.n.footL.getWorldPosition(V()), f0R: k.n.footR.getWorldPosition(V()), seat: V(), q: new THREE.Quaternion(), footL: V(), footR: V(), horn: V(), lean: V() }; this.g.audio.saddle(); this.say('Space to rise, C to descend. Hold left click to breathe fire. E to get off.', 9); }
-  spot() { const d = this.d, p = V(1.75, 0, .35).applyAxisAngle(Y, d.yaw).add(d.pos); this.g.world.collide(p, .35); p.y = heightAt(p.x, p.z); return p; }
-  off() { const k = this.g.k, d = this.d, r = this.r, p = this.spot(); r.dir = -1; r.p0.copy(p); r.q0.setFromAxisAngle(Y, d.yaw); for (const [n, s] of [['f0L', 1], ['f0R', -1]]) { r[n].set(s * .12, 0, 0).applyAxisAngle(Y, d.yaw).add(p); r[n].y = heightAt(r[n].x, r[n].z) + .092; } d.ctl.speed = 0; d.ctl.lift = 0; d.ctl.fire = false; d.ctl.aim = null; this.trigger = false; this.g.audio.saddle(); }
+  up() { const k = this.g.k, d = this.d, B = this.g.giant.on ? this.g.giant : k; k.attack = null; k.queue = false; k.dodge = 0; k.planted = 0; d.goal = null; d.ridden = true; Object.assign(d.ctl, { speed: 0, lift: 0, fire: false, aim: null, yaw: d.yaw }); this.r = k.ride = { u: 0, dir: 1, p0: B.root.position.clone(), q0: B.root.quaternion.clone(), f0L: B.n.footL.getWorldPosition(V()), f0R: B.n.footR.getWorldPosition(V()), seat: V(), q: new THREE.Quaternion(), footL: V(), footR: V(), horn: V(), lean: V() }; this.g.audio.saddle(); this.say('Space to rise, C to descend. Hold left click to breathe fire. E to get off.', 9); }
+  spot() { const d = this.d, G = this.g.giant, big = G.on, p = V(big ? 2.15 : 1.75, 0, .35).applyAxisAngle(Y, d.yaw).add(d.pos); this.g.world.collide(p, big ? G.rad : .35); p.y = heightAt(p.x, p.z); return p; }
+  off() { const k = this.g.k, d = this.d, r = this.r, p = this.spot(), G = this.g.giant, [w, a] = G.on ? G.stand : [.12, .092]; r.dir = -1; r.p0.copy(p); r.q0.setFromAxisAngle(Y, d.yaw); for (const [n, s] of [['f0L', 1], ['f0R', -1]]) { r[n].set(s * w, 0, 0).applyAxisAngle(Y, d.yaw).add(p); r[n].y = heightAt(r[n].x, r[n].z) + a; } d.ctl.speed = 0; d.ctl.lift = 0; d.ctl.fire = false; d.ctl.aim = null; this.trigger = false; this.g.audio.saddle(); }
   finish(at) { const k = this.g.k, d = this.d; k.pos.copy(at); k.vel.set(0, 0, 0); k.yaw = d.yaw; k.ride = this.r = null; k.girth = k.high = 0; d.ridden = false; d.ctl.aim = null; d.ctl.fire = false; }
   thrown() { this.finish(this.spot()); }
   aimPoint() { // what the middle of the screen points at, with a little help toward a shadow close to it
@@ -52,5 +53,5 @@ export class Riding {
       if (b.dead || (b.state === 'form' && b.t < .6)) continue; const p = b.pos.clone().add(V(0, .6 * b.k.size, 0)).sub(m), a = p.dot(f), lat = p.addScaledVector(f, -a).length(), pool = this.fl.hot > .3 && b.pos.distanceTo(this.fl.land) < 2.7; if ((a > 0 && a < RANGE && lat < 1.0 + a * .10) || pool) { b.burn = (b.burn || 0) + dt; if (b.burn > .12 + Math.max(0, a) / 32) { b.burn = 0; this.fl.burst(b.pos, 26, 1.2 * b.k.size); this.g.banish(b, f, false); } } else b.burn = Math.max(0, (b.burn || 0) - dt);
     }
   }
-  prompt(on) { if (!on || this.g.hint > 0) return; const near = !this.r && !this.g.k.dead && this.distance() < 4.8 && this.d.grounded && !this.g.k.attack && !this.g.giant.on, t = near ? 'Press E to climb onto your dragon.' : this.g.giant.ready ? 'Your mana is full. Press Q to become Wealdgrim.' : ''; if (t !== this.tip) { this.tip = t; document.getElementById('hint').textContent = t; } }
+  prompt(on) { if (!on || this.g.hint > 0) return; const near = !this.r && !this.g.k.dead && this.distance() < 4.8 && this.d.grounded && !this.g.k.attack && (!this.g.giant.on || (this.g.giant.state === 'free' && !this.g.giant.act)), t = near ? 'Press E to climb onto your dragon.' : this.g.giant.ready ? 'Your mana is full. Press Q to become Wealdgrim.' : ''; if (t !== this.tip) { this.tip = t; document.getElementById('hint').textContent = t; } }
 }
