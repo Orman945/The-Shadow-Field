@@ -4,7 +4,7 @@ import { SOUNDS } from './sounds.js';
 const MIX = { // decibels, all measured from the same loudness: 0 is the loudest anything should be
   wind: -12, birds: -12, walk: -13, run: -11, swing: -7, heavy: -3, slash: -4, blade: -23, dodge: -9, hurt: -1, fall: -2,
   form: -8, hit: 0, dissolve: -6, 'wolf-growl': -3, 'wolf-bite': -1, 'boar-growl': -3, 'boar-bite': -1, 'stag-growl': -3, 'stag-bite': -1, 'bear-growl': -1, 'bear-bite': 1, hoof: -9,
-  ignite: -3, trees: -5, roar: 3, paw: -8, flap: -4, land: 0, breath: -1, flame: 0, rush: -5, calm: -13, saddle: -7, horn: -3, defeat: -2, click: -12
+  ignite: -3, trees: -5, roar: 3, paw: -8, flap: -4, land: 0, breath: -1, flame: 0, rush: -5, calm: -13, saddle: -7, horn: -3, defeat: -2, click: -12, fist: 1, gust: -4, growl: -5, leap: -3, crash: -1, quake: 3
 };
 const LOOPS = Object.keys(SOUNDS).filter(n => SOUNDS[n].loop), FILES = Object.keys(SOUNDS).filter(n => !SOUNDS[n].takes);
 const db = v => 10 ** (v / 20), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -75,8 +75,13 @@ export class Audio {
     this.heat = v; this.loop('breath', v, 0, .08); }
   rush(v) { this.loop('rush', v, 0, .25); }
   calm(v, pos) { this.loop('calm', v, this.at(pos)[0], .4); }
-  // ---- Wealdgrim: for now the field's own sounds, played lower
-  giant(what, pos, v = 1) { const S = { step: ['paw', .62, 1.5], swing: ['heavy', .72, 1.1], leap: ['flap', .8, 1.3], slam: ['land', .72, 1.6], thud: ['land', .95, .8], crack: ['hit', .72, .5], grow: ['bear-growl', .62, 1.2], roar: ['bear-bite', .55, 1.5], shrink: ['bear-growl', .8, .8] }[what]; return this.play(S[0], { pos, rate: S[1], v: S[2] * v, vary: .05, gap: what === 'crack' ? .05 : 0 }); }
+  // ---- Wealdgrim
+  blow(land) { this.play('gust', { land, vary: .05 }); this.play('growl', { vary: .04, wait: .06 }); }
+  fist() { this.play('fist', { vary: .04, gap: .05 }); }
+  leap() { this.air?.stop(.05); this.play('gust', { v: 1.2, rate: .85 }); this.air = this.play('leap', { vary: .03 }); }
+  slam(small) { this.air?.stop(.05); this.air = null; this.play('quake', { v: small ? .6 : 1, vary: .04 }); if (!small) this.play('crash', { vary: .03, wait: .04 }); }
+  // for now the field's own sounds, played lower
+  giant(what, pos, v = 1) { const S = { step: ['paw', .62, 1.5], thud: ['land', .95, .8], crack: ['hit', .72, .5], grow: ['bear-growl', .62, 1.2], roar: ['bear-bite', .55, 1.5], shrink: ['bear-growl', .8, .8] }[what]; return this.play(S[0], { pos, rate: S[1], v: S[2] * v, vary: .05, gap: what === 'crack' ? .05 : 0 }); }
   // ---- the game itself
   horn() { if (this.c?.currentTime - this.last.horn < 6) return; this.tune?.stop(.2); this.tune = this.play('horn'); }
   defeat() { this.tune?.stop(.2); this.tune = this.play('defeat', { wait: 1.1 }); }

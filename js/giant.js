@@ -53,6 +53,9 @@ export class Wealdgrim {
     this.root.add(this.n.hips); this.dirs = {}; for (const b of sk.bones) this.dirs[b.name] = V(...(b.userData.tail || [0, 1, 0])).normalize(); // every joint is aligned with the world at rest
     const vc = (rough, side) => new THREE.MeshStandardMaterial({ color: new THREE.Color(.5, .5, .5), vertexColors: true, roughness: rough, side, envMapIntensity: .7 }), own = {}; // vertex paint is stored doubled
     const mat = m => own[m.name] ??= ['steel', 'trim', 'mail', 'leather'].includes(m.name) ? Object.assign(armour(m.name, { value: 0 }, UNIT), { side: THREE.DoubleSide }) : m.name === 'moss_leaf' ? vc(.85, THREE.DoubleSide) : m.name === 'bark' ? vc(.9, THREE.DoubleSide) : Object.assign(m, { envMapIntensity: .7, side: m.name === 'hide' ? THREE.FrontSide : THREE.DoubleSide, alphaTest: /tabard|cape/.test(m.name) ? .5 : 0 }, m.name === 'amber_eye' ? { emissive: new THREE.Color(.55, .20, .03), emissiveMap: m.map, emissiveIntensity: .8 } : m.name === 'hide' ? { color: new THREE.Color(.84, .87, .62) } : {});
+    this.melt = { value: 1 }; for (const o of skins) if (o.material.name === 'hide') { // his skin gives way in patches to the old man under it
+      o.material.onBeforeCompile = q => { q.uniforms.uMelt = this.melt; q.uniforms.uNoise = shared.uNoise; q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt=position*5.2;'); q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; uniform float uMelt; uniform sampler2D uNoise;').replace('#include <color_fragment>', '#include <color_fragment>\nif(uMelt<.999){ float q=texture2D(uNoise,vAt.xy*.45+vAt.z*.31).g*.65+texture2D(uNoise,vAt.zy*1.4).r*.35, l=mix(.22,.80,uMelt)-q; if(l<0.) discard; diffuseColor.rgb*=smoothstep(0.,.05,l)*.8+.2; }'); };
+    }
     this.body = new THREE.Group(); s.add(this.body); this.body.visible = false; const add = (geo, m, piece) => { const o = new THREE.SkinnedMesh(geo, m); o.bindMode = 'detached'; o.bind(sk, M4()); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.body.add(o); (this.pieces[piece] ??= []).push(o); return o; };
     for (const o of skins) {
       const name = o.material.name, m = mat(o.material), g = o.geometry;
@@ -93,14 +96,19 @@ export class Wealdgrim {
     if (this.state === 'free') { if (!this.act && !g.ride.moving) this.back(); return; } if (this.on) return;
     if (g.ride.on) { this.say('Climb down from the dragon first.', 2.5); return; } if (this.mana < 1) { const n = Math.ceil((1 - this.mana) * COST - .01); this.say(`Your mana is not full. Banish ${n} more ${n === 1 ? 'shadow' : 'shadows'}.`, 3); return; }
     this.state = 'grow'; this.t = 0; this.left = FREE; this.act = null; this.next = false; this.combo = 0; this.done = {}; this.cur = POSE.brace; this.wear = 0; this.phase = 0; k.attack = null; k.queue = false; k.dodge = 0; k.planted = 0; k.vel.set(0, 0, 0); for (const f of ['L', 'R']) this.feet[f] = true;
-    const a = k.yaw - .85, p = V(Math.sin(a) * 2.1, 0, Math.cos(a) * 2.1).add(k.pos); p.y = heightAt(p.x, p.z) + .98; const D = V(.06, -1, .05).normalize(), E = V(Math.cos(k.yaw), 0, -Math.sin(k.yaw)); E.addScaledVector(D, -E.dot(D)).normalize(); this.blade = { p0: k.sword.position.clone(), q0: k.sword.quaternion.clone(), p, q: Q().setFromRotationMatrix(M4().makeBasis(E, D, V().crossVectors(E, D))), t: 0 };
+    if (k.armed) { const a = k.yaw - .85, p = V(Math.sin(a) * 2.1, 0, Math.cos(a) * 2.1).add(k.pos); g.world.collide(p, .6); p.y = heightAt(p.x, p.z) + .98; const D = V(.06, -1, .05).normalize(), E = V(Math.cos(k.yaw), 0, -Math.sin(k.yaw)); E.addScaledVector(D, -E.dot(D)).normalize(); this.blade = { p0: k.sword.position.clone(), q0: k.sword.quaternion.clone(), p, q: Q().setFromRotationMatrix(M4().makeBasis(E, D, V().crossVectors(E, D))), t: 0 }; k.armed = false; k.fetch = null; }
     g.audio.giant('grow'); g.say('Wealdgrim', '', 2.6); $('who').textContent = 'Wealdgrim'; g.hint = 0; $('hint').textContent = '';
   }
-  back() { this.state = 'shrink'; this.t = 0; this.act = null; this.next = false; this.g.k.vel.set(0, 0, 0); this.g.audio.giant('shrink'); this.wear = 1; }
-  end() { // the knight again; his armour keeps its cracks
-    const g = this.g, k = g.k; this.state = ''; this.h = 0; k.high = 0; k.girth = 0; this.body.visible = false; this.undress(); k.crack.value = 1; for (const s in PLATES) this.plates(s, true); for (const o of this.hair) o.visible = true; this.rad = .35; $('who').textContent = 'The old knight';
+  back() { this.g.k.broken = true; this.state = 'shrink'; this.t = 0; this.act = null; this.next = false; this.g.k.vel.set(0, 0, 0); this.g.audio.giant('shrink'); this.wear = 1; }
+  end() { // the knight again: what broke stays broken, and his sword still stands where he left it
+    const g = this.g, k = g.k; this.state = ''; this.h = 0; k.high = 0; k.girth = 0; this.body.visible = false; this.undress(); k.crack.value = 1; for (const s in PLATES) this.plates(s, true); for (const o of this.hair) o.visible = true; this.rad = .35; $('who').textContent = 'The old knight'; k.man.visible = k.broken; this.melt.value = 1;
   }
   reset() { const g = this.g, k = g.k; if (this.on) this.end(); this.mana = 1; this.big = 0; this.act = null; k.crack.value = 0; this.rubble.clear(); this.clods.clear(); this.cracks.clear(); shared.uShock.value.set(0, 0, 9, 0); g.quake = 0; shared.uStep.value = 1; $('who').textContent = 'The old knight'; }
+  // ---------- the sword he left behind ----------
+  get lost() { return !this.on && !this.g.k.armed; }
+  get away() { const p = this.blade.p, k = this.g.k.pos; return Math.hypot(p.x - k.x, p.z - k.z); }
+  get near() { return this.lost && !this.g.ride.on && !this.g.k.dead && this.away < 2.3; }
+  take() { const g = this.g, k = g.k; k.armed = true; k.fetch = { p: k.sword.position.clone(), q: k.sword.quaternion.clone(), t: 0 }; k.dodge = 0; const to = Math.atan2(this.blade.p.x - k.pos.x, this.blade.p.z - k.pos.z); if (!g.wish?.lengthSq()) k.yaw += wrap(to - k.yaw) * .6; g.blaze.burst(k.base, 10, .6); g.fx.dust(this.blade.p.clone().setY(this.blade.p.y - .95), 6, 1.2, .3, .4); g.audio.flare(); this.say('', 0); }
   plates(s, v) { for (const n of PLATES[s]) { const m = this.g.k.n['m_' + n]; if (m) m.visible = v; } }
   undress() { const k = this.g.k; for (const [n] of this.dress) { k.n[n].position.copy(k.bind[n]); k.n[n].scale.setScalar(1); } }
   // Carry the knight's plates on the giant's joints. w 0: they follow the knight's own pose, 1: they follow the giant.
@@ -112,21 +120,21 @@ export class Wealdgrim {
   // One moment of the change, `te` seconds into it. Shrinking runs the same road the other way.
   change(te, grow) {
     const g = this.g, k = g.k, p = clamp((te - .2) / (CHANGE - .25), 0, 1), u = p - Math.sin(p * Math.PI * 6) / (Math.PI * 6) * .72; this.size(u); // it comes in three surges
-    if (grow) k.crack.value = Math.max(k.crack.value, ease((te - .1) / 1.3)); this.body.visible = te > .3; this.moss.geometry.setDrawRange(0, Math.floor(this.blades / 3 * ease((te - .7) / 2.1)) * 3); this.sprout(ease((te - 2.0) / .95)); for (const o of this.pieces.wood) o.visible = te > 2;
-    for (const s in BREAK) { const broken = te >= BREAK[s]; for (const o of this.pieces[s] || []) o.visible = broken; this.plates(s, !broken); if (this.done[s] !== broken) { const first = this.done[s] === undefined && !broken; this.done[s] = broken; if (!first) this.burst(s, broken); } }
+    if (grow) k.crack.value = Math.max(k.crack.value, ease((te - .1) / 1.3)); this.body.visible = te > .3; { const w = k.broken; this.melt.value = w ? ease((te - .3) / .75) : 1; k.man.visible = w && te < 1.05; } this.moss.geometry.setDrawRange(0, Math.floor(this.blades / 3 * ease((te - .7) / 2.1)) * 3); this.sprout(ease((te - 2.0) / .95)); for (const o of this.pieces.wood) o.visible = te > 2;
+    for (const s in BREAK) { const broken = te >= BREAK[s]; for (const o of this.pieces[s] || []) o.visible = broken; this.plates(s, !broken); if (this.done[s] !== broken) { const first = this.done[s] === undefined && !broken; this.done[s] = broken; if (!first && grow) this.burst(s); } }
     for (const o of this.hair) o.visible = te < .85;
-    for (const [c, at] of [[k.front, 1.22], [k.back, 1.22], [k.cape, 1.75]]) { const off = te > at; if (off && !c.loose && grow) { c.loose = true; c.gone = 0; } if (!off && c.loose) { c.loose = false; c.fresh = true; c.mesh.visible = true; } if (!off && !grow) c.mesh.visible = true; }
+    for (const [c, at] of [[k.front, 1.22], [k.back, 1.22], [k.cape, 1.75]]) { const off = te > at; if (off && !c.loose && grow) { c.loose = true; c.gone = 0; } if (!off && c.loose) { c.loose = false; c.fresh = true; c.mesh.visible = true; } if (!off && !grow) c.mesh.visible = c !== k.back; }
   }
-  burst(s, out) { // a plate gives way, or its pieces come back
-    const g = this.g, k = g.k, sc = lerp(1, BIG / SMALL, this.u); for (const n of PLATES[s]) { if (n === 'handL' || n === 'handR' || n === 'neck') continue; const c = k.n[n].getWorldPosition(V()), m = { chest: 9, head: 8, hips: 6 }[n] || 4; for (let i = 0; i < m; i++) { const a = Math.random() * 6.28, r = .16 * sc * (.6 + Math.random() * .7), d = V(Math.cos(a), (Math.random() - .3) * .9, Math.sin(a)), at = c.clone().addScaledVector(d, r); if (n === 'chest') at.y += .1 * sc; if (out) this.rubble.throw(at, d.multiplyScalar(2.4 + Math.random() * 3.4).add(V(0, 1.6 + Math.random() * 2, 0)), .55 + Math.random() * .75, 7); else this.rubble.recall(at, .30); } }
-    g.audio.giant('crack', undefined, .6 + Math.random() * .5); if (out) { g.shake = Math.max(g.shake, .22); g.quake = Math.max(g.quake || 0, .16); }
+  burst(s) { // a plate gives way
+    const g = this.g, k = g.k, sc = lerp(1, BIG / SMALL, this.u); if (!k.broken) for (const n of PLATES[s]) { if (n === 'handL' || n === 'handR' || n === 'neck') continue; const c = k.n[n].getWorldPosition(V()), m = { chest: 9, head: 8, hips: 6 }[n] || 4; for (let i = 0; i < m; i++) { const a = Math.random() * 6.28, r = .16 * sc * (.6 + Math.random() * .7), d = V(Math.cos(a), (Math.random() - .3) * .9, Math.sin(a)), at = c.clone().addScaledVector(d, r); if (n === 'chest') at.y += .1 * sc; this.rubble.throw(at, d.multiplyScalar(2.4 + Math.random() * 3.4).add(V(0, 1.6 + Math.random() * 2, 0)), .55 + Math.random() * .75, 7); } }
+    g.audio.giant('crack', undefined, .6 + Math.random() * .5); g.shake = Math.max(g.shake, .22); g.quake = Math.max(g.quake || 0, .16);
   }
   shove(R, power) { const g = this.g, k = g.k; for (const b of g.beasts.list) { if (b.dead) continue; const d = V(b.pos.x - k.pos.x, 0, b.pos.z - k.pos.z), L = d.length() || .1; if (L < R) { b.vel.copy(d.multiplyScalar(power * (1 - L / R * .6) / L)); g.beasts.go(b, 'back'); } } }
 
   // ---------- what he does ----------
   strike() {
     if (this.state !== 'free') return; if (this.act) { if (this.act.def && this.act.t > this.act.def.dur * .4) this.next = true; return; }
-    if (this.time - (this.lastBlow ?? -9) > 1.2) this.combo = 0; const def = BLOWS[this.combo % 3], g = this.g, k = g.k; this.combo++; this.act = { def, t: 0, from: this.cur, hit: new Set() }; g.audio.giant('swing');
+    if (this.time - (this.lastBlow ?? -9) > 1.2) this.combo = 0; const def = BLOWS[this.combo % 3], g = this.g, k = g.k; this.combo++; this.act = { def, t: 0, from: this.cur, hit: new Set() }; g.audio.blow(def.from + .1);
     const f = g.wish?.lengthSq() ? g.wish.clone().normalize() : g.fwd; let best = f, bd = 9, bl = 0; for (const b of g.beasts.list) { if (b.dead) continue; const d = V(b.pos.x - k.pos.x, 0, b.pos.z - k.pos.z), L = d.length(); if (L < 9 && (d.normalize().dot(f) > .1 || L < 3)) { const s = L * (1.6 - d.dot(f)); if (s < bd) { bd = s; best = d; bl = L; } } } this.aim = Math.atan2(best.x, best.z); this.lunge = bl ? clamp((bl - 1.6) / .36, 0, 11) : def.step;
   }
   leap() {
@@ -135,7 +143,7 @@ export class Wealdgrim {
   }
   slam(small) { // both fists on the ground
     const g = this.g, k = g.k, f = V(Math.sin(k.yaw), 0, Math.cos(k.yaw)), c = k.pos.clone().addScaledVector(f, 1.7 * BIG); c.y = heightAt(c.x, c.z); const S = small ? .55 : 1;
-    this.cracks.open(c, small ? 1.5 : 2.9, k.yaw); shared.uShock.value.set(c.x, c.z, 0, S); g.quake = Math.max(g.quake || 0, small ? .7 : 1.5); g.stop = small ? .05 : .09; g.audio.giant('slam', undefined, small ? .7 : 1); g.fx.dust(c, small ? 18 : 60, small ? 4 : 11, small ? .6 : .95, .55); g.fx.dust(c, small ? 8 : 22, small ? 1.5 : 3, small ? .7 : 1.2, .6);
+    this.cracks.open(c, small ? 1.5 : 2.9, k.yaw); shared.uShock.value.set(c.x, c.z, 0, S); g.quake = Math.max(g.quake || 0, small ? .7 : 1.5); g.stop = small ? .05 : .09; g.audio.slam(small); g.fx.dust(c, small ? 18 : 60, small ? 4 : 11, small ? .6 : .95, .55); g.fx.dust(c, small ? 8 : 22, small ? 1.5 : 3, small ? .7 : 1.2, .6);
     for (let i = 0; i < (small ? 16 : 46); i++) { const a = Math.random() * 6.28, r = .3 + Math.random() * 1.5 * S, p = V(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r); p.y = heightAt(p.x, p.z) + .1; this.clods.throw(p, V(Math.cos(a) * (1.2 + Math.random() * 4.5) * S, (2.2 + Math.random() * 5.5) * S, Math.sin(a) * (1.2 + Math.random() * 4.5) * S), .35 + Math.random() ** 2 * 1.35, 60); }
     const R = small ? 3.4 : LEAP.kill; for (const b of [...g.beasts.list]) { if (b.dead) continue; const d = V(b.pos.x - c.x, 0, b.pos.z - c.z), L = d.length() || .1; if (L < R) g.banish(b, d.divideScalar(L), false); } g.slow = 0; this.shove(small ? 6 : LEAP.shove, small ? 7 : 11);
   }
@@ -168,21 +176,20 @@ export class Wealdgrim {
           if (a.t >= d.dur) { this.act = null; this.lastBlow = this.time; if (this.next) { this.next = false; this.strike(); } }
         } else {
           const { wind, air, rest } = LEAP, t = a.t - wind; if (t < 0) { want = mix(a.from, POSE.crouch, ease(a.t / wind * 1.15)); sharp = 0; }
-          else if (t < air) { if (!a.a) { a.a = k.pos.clone(); g.audio.giant('leap'); g.audio.giant('grow', undefined, .5); g.fx.dust(k.pos, 16, 3.5, .7, .45); g.quake = .35; } const u = t / air, line = lerp(a.a.y, a.to.y, u) + 4 * LEAP.high * u * (1 - u); this.h = Math.max(0, line - heightAt(k.pos.x, k.pos.z)); want = u < .30 ? mix(POSE.crouch, POSE.fly, ease(u / .30)) : u < .74 ? POSE.fly : mix(POSE.fly, POSE.slam, ease((u - .74) / .26)); sharp = 0; }
+          else if (t < air) { if (!a.a) { a.a = k.pos.clone(); g.audio.leap(); g.fx.dust(k.pos, 16, 3.5, .7, .45); g.quake = .35; } const u = t / air, line = lerp(a.a.y, a.to.y, u) + 4 * LEAP.high * u * (1 - u); this.h = Math.max(0, line - heightAt(k.pos.x, k.pos.z)); want = u < .30 ? mix(POSE.crouch, POSE.fly, ease(u / .30)) : u < .74 ? POSE.fly : mix(POSE.fly, POSE.slam, ease((u - .74) / .26)); sharp = 0; }
           else { if (!a.down) { a.down = true; this.h = 0; k.vel.set(0, 0, 0); this.slam(false); } want = t < air + .28 ? POSE.slam : mix(POSE.slam, POSE.ready, ease((t - air - .28) / (rest - .28))); sharp = 0; if (t > air + rest) { this.act = null; this.wait = LEAP.cool; } }
         }
       }
     }
     this.cur = sharp ? mix(this.cur, want, 1 - Math.exp(-dt * sharp)) : want; if (!R) k.high = this.h > .4 ? Math.max(this.h, 2.7) : 0; this.pose(this.cur, dt, sp);
     if (this.state === 'grow' || this.state === 'shrink') { // the knight's plates, still on him or back on him
-      const te = this.state === 'grow' ? this.t : CHANGE - this.t, w = ease(te / .42), at = k.root.position.clone(); if (w < 1) { this.undress(); k.update(dt); } else { k.root.position.copy(k.pos); k.root.rotation.set(0, k.yaw, 0); k.root.updateMatrixWorld(true); k.drape(dt, at); } this.carry(w); if (this.state === 'shrink' && te <= 0) { this.end(); this.call(); }
+      const te = this.state === 'grow' ? this.t : CHANGE - this.t, w = ease(te / .42), at = k.root.position.clone(); if (w < 1) { this.undress(); k.update(dt); } else { k.root.position.copy(k.pos); k.root.rotation.set(0, k.yaw, 0); k.root.updateMatrixWorld(true); k.drape(dt, at); } this.carry(w); if (this.state === 'shrink' && te <= 0) { this.end(); this.say('Your sword stands where you left it. Follow the mark and press E to take it.', 7); }
     } else if (k.cape.loose && k.cape.mesh.visible) k.drape(dt, k.root.position);
     if (this.on) this.plant(dt);
   }
   // the sword waits in the ground where he let go of it, still burning
   plant(dt) { const b = this.blade, k = this.g.k, was = b.t; b.t = Math.min(1, b.t + dt / .42); const u = b.t * b.t; k.sword.position.lerpVectors(b.p0, b.p, u); k.sword.position.y += Math.sin(u * Math.PI) * .55; k.sword.quaternion.copy(b.q0).slerp(b.q, ease(b.t * 1.25)); k.sword.updateMatrixWorld(true); const D = V(0, 1, 0).applyQuaternion(k.sword.quaternion); k.grip.copy(k.sword.position); k.base.copy(k.grip).addScaledVector(D, .12); k.tip.copy(k.grip).addScaledVector(D, .955); k.reach = k.grip.clone().addScaledVector(D, 1.22); if (was < 1 && b.t >= 1) { this.g.audio.giant('thud', undefined, .5); this.g.blaze.burst(k.tip, 8, .5); this.g.fx.dust(b.p.clone().setY(b.p.y - .95), 5, 1.2, .3, .4); } }
-  call() { const g = this.g, k = g.k; g.blaze.burst(this.blade.p, 6, .4); k.update(1e-4); g.blaze.burst(k.grip, 6, .35); g.audio.flare(); }
-  sweep(a) { const g = this.g, s = a.def.hand, F = this.n['f3a' + s].getWorldPosition(V()), E = this.n['fore' + s].getWorldPosition(V()), k = g.k; for (const b of g.beasts.list) { if (b.dead || a.hit.has(b) || (b.state === 'form' && b.t < .6)) continue; const r = .95 + .45 * b.k.size + (b.kind === 'bear' ? .35 : 0), d = V(b.pos.x - k.pos.x, 0, b.pos.z - k.pos.z), L = d.length(); if (Math.hypot(b.pos.x - F.x, b.pos.z - F.z) < r || Math.hypot(b.pos.x - E.x, b.pos.z - E.z) < r * .8 || (L < 2.4 && d.x * Math.sin(k.yaw) + d.z * Math.cos(k.yaw) > 0)) { a.hit.add(b); const y = k.yaw + (s === 'R' ? 1 : -1) * .9; g.banish(b, V(Math.sin(y), 0, Math.cos(y)).multiplyScalar(2.2), true); g.quake = Math.max(g.quake || 0, .3); } } }
+  sweep(a) { const g = this.g, s = a.def.hand, F = this.n['f3a' + s].getWorldPosition(V()), E = this.n['fore' + s].getWorldPosition(V()), k = g.k; for (const b of g.beasts.list) { if (b.dead || a.hit.has(b) || (b.state === 'form' && b.t < .6)) continue; const r = .95 + .45 * b.k.size + (b.kind === 'bear' ? .35 : 0), d = V(b.pos.x - k.pos.x, 0, b.pos.z - k.pos.z), L = d.length(); if (Math.hypot(b.pos.x - F.x, b.pos.z - F.z) < r || Math.hypot(b.pos.x - E.x, b.pos.z - E.z) < r * .8 || (L < 2.4 && d.x * Math.sin(k.yaw) + d.z * Math.cos(k.yaw) > 0)) { a.hit.add(b); const y = k.yaw + (s === 'R' ? 1 : -1) * .9; g.banish(b, V(Math.sin(y), 0, Math.cos(y)).multiplyScalar(2.2), 'fist'); g.quake = Math.max(g.quake || 0, .3); } } }
 
   // ---------- his body ----------
   pose(c, dt, sp = 0) {
@@ -221,6 +228,7 @@ export class Wealdgrim {
   // ---------- runs every frame, giant or not ----------
   settle(dt) {
     const g = this.g, k = g.k; shared.uShock.value.z += dt; if (shared.uShock.value.z > 1.2) shared.uShock.value.w = 0; shared.uStep.value = lerp(1, 1.6, this.on ? this.u : 0); this.big = lerp(this.big, this.on ? this.u : 0, 1 - Math.exp(-dt * 3.5)); if (!this.on && this.big < .002) this.big = 0; this.over = lerp(this.over || 0, this.act?.leap ? 1 : 0, 1 - Math.exp(-dt * (this.act?.leap ? 3.2 : 1.6))); this.rubble.update(dt); this.clods.update(dt); this.cracks.near(g.cam.position);
+    if (this.lost) this.plant(dt);
     for (const c of [k.front, k.back, k.cape]) if (c.loose && c.mesh.visible && (c.gone += dt) > 4) c.mesh.visible = false; if (!this.on || this.state === 'shrink') k.root.visible = true;
     const w = (this.on ? this.mana : Math.min(1, this.mana)) * 100, t = this.state === 'free' ? `${Math.max(0, Math.ceil(this.left))} seconds left. Q turns back.` : this.ready ? 'Mana full. Press Q.' : 'Mana'; if (this.hw !== w) { this.hw = w; $('mana').style.width = w + '%'; } if (this.ht !== t) { this.ht = t; $('mtext').textContent = t; }
   }

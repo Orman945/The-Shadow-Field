@@ -85,35 +85,48 @@ void crackAt(vec3 q){ if(uCrack<.004) return; float reach=smoothstep(.60-uCrack*
  for(int k=-1;k<=1;k++) for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec3 g=vec3(float(i),float(j),float(k)), r=g+ck3(c+g)-f, d=r-r0; if(dot(d,d)>1e-4) e=min(e,dot(.5*(r0+r),normalize(d))); }
  float w=(.010+.050*uCrack*smoothstep(.30,.65,texture2D(uNoise,q.zy*2.3+.6).g))*reach, aa=fwidth(e)+.004; gCrack=(1.-smoothstep(w-aa,w+aa,e))*smoothstep(0.,.25,reach); gLip=(1.-smoothstep(w,w+.022,e))*reach*(1.-gCrack); }
 `;
-export function armour(name, crack = { value: 0 }, unit = 1) { // unit: metres in one step of the mesh's own numbers
-  const D = { steel: [0x37342f, 1, .44], trim: [0x8a6a3c, 1, .42], mail: [0x33312e, .9, .5], leather: [0x2b1d14, 0, .72], hair: [0xa9a49b, 0, .62], void: [0x020203, 0, 1], skin: [0x8a6552, 0, .6] }[name] || [0x444444, 1, .5];
+// What is left of his armour once Wealdgrim has worn it: how far inside a piece that holds a point is, in metres. Below zero it has broken off.
+const bite = (x, y, z, X, Y, Z, r) => Math.hypot(x - X, y - Y, z - Z) - r;
+const LEFT = {
+  head: { steel: (x, y, z) => Math.min(y - .120, bite(x, y, z, .055, .215, .085, .034)), trim: (x, y) => y - .137, hair: () => 1 },
+  chest: { steel: (x, y, z) => Math.min(y - .095 + Math.abs(x) * .10, bite(x, y, z, -.075, .165, .13, .036), bite(x, y, z, .15, .10, .08, .045)), trim: (x, y) => y - .2, leather: () => 1 },
+  pauld: { steel: (x, y) => y + .024, trim: (x, y) => y + .040 }, foreL: { steel: (x, y) => -.062 - y }, hips: { leather: () => 1, trim: () => 1, mail: () => 1 },
+  shin: { steel: (x, y, z) => Math.min(1, bite(x, y, z, .05, -.33, .05, .045)), trim: () => 1 },
+};
+function wearDown(o, node) { // marks what is left, and keeps a second list of triangles without the parts that are gone
+  const g = o.geometry, P = g.attributes.position, f = (LEFT[node] || LEFT[node.replace(/[LR]$/, '')] || {})[o.material.name] || (() => -1), side = node.endsWith('R') ? -1 : 1, a = new Float32Array(P.count); for (let i = 0; i < a.length; i++) a[i] = clamp(f(P.getX(i) * side, P.getY(i), P.getZ(i)), -1, 1);
+  const all = g.index, I = []; for (let i = 0; i < all.count; i += 3) { const t = [all.getX(i), all.getX(i + 1), all.getX(i + 2)]; if (Math.max(...t.map(v => a[v])) > -.012) I.push(...t); } g.setAttribute('aLeft', new THREE.BufferAttribute(a, 1)); return [g, all, new THREE.BufferAttribute(new all.array.constructor(I), 1)];
+}
+export function armour(name, crack = { value: 0 }, unit = 1, broken = null) { // unit: metres in one step of the mesh's own numbers
+  const D = { steel: [0x37342f, 1, .44], trim: [0x8a6a3c, 1, .42], mail: [0x33312e, .9, .5], leather: [0x2b1d14, 0, .72], hair: [0xa9a49b, 0, .62], void: [0x020203, 0, 1], skin: [0x8a6552, 0, .6], cloth: [0x4c3d2d, 0, .96], boot: [0x20150e, 0, .8] }[name] || [0x444444, 1, .5];
   const m = new THREE.MeshStandardMaterial({ name, color: D[0], metalness: D[1], roughness: D[2], vertexColors: true, side: name === 'steel' ? THREE.DoubleSide : THREE.FrontSide, envMapIntensity: name === 'void' ? 0 : name === 'hair' ? .6 : .85 });
   const metal = name === 'steel' || name === 'trim', solid = metal || name === 'leather';
   m.onBeforeCompile = s => {
-    s.uniforms.uNoise = shared.uNoise; s.uniforms.uCrack = crack; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO, vON;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvO=position*${unit.toFixed(3)}; vON=normal;${name === 'mail' && unit !== 1 ? ` transformed+=normal*${(.022 / unit).toFixed(5)};` : ''}`);
+    s.uniforms.uNoise = shared.uNoise; s.uniforms.uCrack = crack; if (broken) s.uniforms.uBroken = broken; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vO, vON;${broken ? ' attribute float aLeft; varying float vLeft;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvO=position*${unit.toFixed(3)}; vON=normal;${broken ? ' vLeft=aLeft;' : ''}${name === 'mail' && unit !== 1 ? ` transformed+=normal*${(.022 / unit).toFixed(5)};` : ''}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vO, vON; uniform sampler2D uNoise; float gRough=0.; float gMetal=1.;
 vec3 tri(vec3 p){ vec3 w=pow(abs(normalize(vON)),vec3(4.)); w/=w.x+w.y+w.z; return texture2D(uNoise,p.zy).rgb*w.x+texture2D(uNoise,p.xz).rgb*w.y+texture2D(uNoise,p.xy).rgb*w.z; }
-${solid ? CRACKS : ''}`)
-      .replace('#include <color_fragment>', `float wear=vColor.r*${unit === 1 ? '1.' : '.72'}, ao=vColor.g; vec3 n1=tri(vO*1.7+.13), n2=tri(vO*6.1); vec3 st=tri(vO*vec3(9.,1.3,9.)+.7);
+${solid ? CRACKS : ''}${broken ? 'uniform float uBroken; varying float vLeft;' : ''}`)
+      .replace('#include <color_fragment>', `${broken ? 'float torn=0.; if(uBroken>.5){ float l=vLeft+(tri(vO*5.3+.41).g-.5)*.045+(tri(vO*17.).b-.5)*.012; if(l<0.) discard; torn=1.-smoothstep(.002,.007,l); }' : ''}float wear=vColor.r*${unit === 1 ? '1.' : '.72'}, ao=vColor.g; vec3 n1=tri(vO*1.7+.13), n2=tri(vO*6.1); vec3 st=tri(vO*vec3(9.,1.3,9.)+.7);
 ${metal ? `float edge=smoothstep(.30,.75,wear+(n2.b-.5)*.5); float rust=smoothstep(.56,.70,n1.g*.6+n2.g*.4+(1.-ao)*.25); float soot=smoothstep(.40,.66,n1.r);
  float scr=smoothstep(.66,.74,st.b)*.5+smoothstep(.69,.72,n2.b)*.35;
  diffuseColor.rgb*=mix(.62,1.15,soot); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${name === 'steel' ? '.46,.43,.39' : '.78,.58,.32'}),clamp(edge*.85+scr*.12,0.,1.)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.062,.030)*(.6+n2.b),rust*.72*(1.-edge)); gMetal=1.-rust*.65; gRough=(n2.g-.5)*.34+rust*.35-edge*.08+(1.-soot)*.10;`
         : name === 'mail' ? `${unit === 1 ? '' : 'if(vColor.b>.5&&n1.g*.55+n2.g*.45<smoothstep(.45,1.05,vColor.b)*.86) discard; '}vec3 an=abs(normalize(vON)); vec2 mu=(an.z>an.x?vO.xy:vO.zy)*105.; if(an.y>.8) mu=vO.xz*105.; mu.x+=.5*step(1.,mod(mu.y,2.)); vec2 mf=fract(mu)-.5; float rr=length(mf*vec2(1.,1.15)); float ringv=smoothstep(.12,.30,rr)*(1.-smoothstep(.42,.56,rr)); float aa=clamp(1.6-fwidth(mu.y)*1.6,0.,1.); diffuseColor.rgb*=mix(.75,ringv*1.9+.06,aa)*(.7+n1.g*.6); gRough=(n2.g-.5)*.2;`
           : name === 'hair' ? 'diffuseColor.rgb*=.55+.75*st.b; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.18,.16),smoothstep(.52,.7,n1.g)*.55);' : 'diffuseColor.rgb*=.55+n2.b*.9; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.13,.085),wear*.6);'}
-diffuseColor.rgb*=mix(.35,1.,ao);${solid ? ` crackAt(vO); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${name === 'leather' ? '.10,.065,.04' : '.50,.46,.41'}),gLip*.62); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.004,.0035,.003),gCrack); gRough+=gCrack*.6; gMetal*=1.-gCrack;` : ''}`)
+${name === 'cloth' ? 'vec3 cn=abs(normalize(vON)); float seam=abs(fract((cn.z>cn.x?vO.x:vO.z)*30.)-.5)*2.; float hose=smoothstep(.4,.6,vColor.b); diffuseColor.rgb*=mix(mix(1.,.6,smoothstep(.6,1.,seam)),.42,hose)*(.45+n1.g*.95);' : ''}diffuseColor.rgb*=mix(.35,1.,ao);${broken && metal ? 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.39,.35),torn*.8);' : ''}${solid ? ` crackAt(vO); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${name === 'leather' ? '.10,.065,.04' : '.50,.46,.41'}),gLip*.62); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.004,.0035,.003),gCrack); gRough+=gCrack*.6; gMetal*=1.-gCrack;` : ''}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(roughness+gRough,.18,1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=metalness*gMetal;')
       .replace('#include <normal_fragment_maps>', metal ? `{ vec3 e=vec3(.02,0.,0.); float h0=tri(vO*2.6).g; vec3 gd=vec3(tri((vO+e.xyy)*2.6).g-h0,tri((vO+e.yxy)*2.6).g-h0,tri((vO+e.yyx)*2.6).g-h0); normal=normalize(normal-mat3(viewMatrix)*gd*.55); if(gLip>.001) normal=normalize(normal+cross(normal,normalize(vec3(dFdx(gLip),dFdy(gLip),.02)))*gLip*.35); }` : '')
       .replace('#include <opaque_fragment>', solid ? 'outgoingLight*=mix(.6,1.,vColor.g)*(1.-gCrack*.9);\n#include <opaque_fragment>' : 'outgoingLight*=mix(.6,1.,vColor.g);\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => 'arm' + name + unit; return m;
+  m.customProgramCacheKey = () => 'arm' + name + unit + !!broken; return m;
 }
 
 export class Knight {
-  constructor(scene, gltf, sword) {
-    this.root = new THREE.Group(); scene.add(this.root); this.n = {}; this.crack = { value: 0 }; const mats = {};
-    gltf.scene.traverse(o => { if (o.isMesh) { const k = o.material.name; o.material = mats[k] ??= armour(k, this.crack); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } if (o.name) this.n[o.name] = o; });
+  constructor(scene, gltf, sword, old) {
+    this.root = new THREE.Group(); scene.add(this.root); this.n = {}; this.crack = { value: 0 }; this.worn = { value: 0 }; this.lists = []; this.armed = true; const mats = {};
+    gltf.scene.traverse(o => { if (o.isMesh) { const k = o.material.name; o.material = mats[k] ??= armour(k, this.crack, 1, this.worn); this.lists.push(wearDown(o, (/^m_/.test(o.name) && !/_\d+$/.test(o.name) ? o : o.parent).name.replace('m_', ''))); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } if (o.name) this.n[o.name] = o; });
     this.root.add(gltf.scene); this.bind = {}; for (const k in this.n) this.bind[k] = this.n[k].position.clone();
+    this.under(scene, old.scene);
     this.sword = new THREE.Group(); const sm = sword.scene; sm.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; o.material.envMapIntensity = 1.5; } }); sm.position.y = .055; this.sword.add(sm); scene.add(this.sword);
     const n = this.n;
     this.cape = new Cloth(11, 14, .50, 1.22, woolTexture(11, '#1c0f11', true), (u, t) => { const a = lerp(-1, 1, u); t.set(-a * .21, 1.505 - 1.26 - Math.abs(a) * .012, -.135 + a * a * .075); }, 1.75);
@@ -124,8 +137,14 @@ export class Knight {
     this.attack = null; this.combo = 0; this.dodge = 0; this.hurt = 0; this.dead = 0; this.combat = 0; this.planted = 0; this.lean = V(0, 0, 0); this.time = 0; this.acc = 0; this.base = V(); this.tip = V(); this.grip = V();
     this.feet = { L: { y: 0 }, R: { y: 0 } }; this.pelvisY = 0;
   }
+  under(scene, old) { // the old man himself, seen once the armour is broken; every part follows the same joints
+    const { bones, at } = old.children[0].userData, inv = at.map(p => new THREE.Matrix4().makeTranslation(-p[0], -p[1], -p[2])), sk = new THREE.Skeleton(bones.map(b => this.n[b]), inv), M = { flesh: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .66, envMapIntensity: .6 }), eye: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .18, envMapIntensity: .7 }), cloth: armour('cloth'), boot: armour('boot') };
+    this.man = new THREE.Group(); this.man.visible = false; scene.add(this.man); const L = []; old.traverse(o => { if (o.isMesh) L.push(o); }); for (const o of L) { const m = new THREE.SkinnedMesh(o.geometry, M[o.material.name]); m.bindMode = 'detached'; m.bind(sk, new THREE.Matrix4()); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.man.add(m); }
+  }
+  get broken() { return this.worn.value > 0; }
+  set broken(v) { if (v === this.broken) return; this.worn.value = v ? 1 : 0; for (const [g, all, some] of this.lists) g.setIndex(v ? some : all); this.man.visible = v; }
   startAttack() {
-    if (this.dead || this.dodge > 0) return false; if (this.attack) { if (this.attack.t > this.attack.def.dur * .45) this.queue = true; return false; }
+    if (!this.armed || this.dead || this.dodge > 0) return false; if (this.attack) { if (this.attack.t > this.attack.def.dur * .45) this.queue = true; return false; }
     if (this.time - (this.lastAttack ?? -9) > 1.1) this.combo = 0; this.attack = { def: ATTACKS[this.combo % 3], t: 0, from: { P: this.cur.P.clone(), D: this.cur.D.clone(), tw: this.cur.tw, pt: this.cur.pt, two: this.cur.two }, hit: new Set() }; this.combo++; this.planted = 0; return true;
   }
   get striking() { const a = this.attack; return !!a && a.t > a.def.from && a.t < a.def.to; }
@@ -135,7 +154,7 @@ export class Knight {
       if (i === ks.length) { const g = POSE.guard, u = ease(clamp((a.t - end.t - .04) / (a.def.dur - end.t - .04), 0, 1)); return this.mix(end, g, u); }
       const k0 = i ? ks[i - 1] : { ...a.from, t: 0 }, k1 = ks[i]; let u = (a.t - k0.t) / (k1.t - k0.t); u = i === 0 ? ease(u) : i === ks.length - 1 ? 1 - (1 - u) * (1 - u) : u; return this.mix(k0, k1, u);
     }
-    let r = this.mix(POSE.rest, POSE.run, this.jog); r = this.mix(r, POSE.guard, this.combat * (1 - .8 * clamp(this.move - 1, 0, 1))); return this.mix(r, POSE.planted, ease(this.planted));
+    let r = this.mix(POSE.rest, POSE.run, this.jog); if (!this.armed) return r; r = this.mix(r, POSE.guard, this.combat * (1 - .8 * clamp(this.move - 1, 0, 1))); return this.mix(r, POSE.planted, ease(this.planted));
   }
   mix(a, b, u) { const D = a.D.clone(); const q = Q().setFromUnitVectors(a.D, b.D); D.applyQuaternion(Q().slerp(q, u)); return { P: a.P.clone().lerp(b.P, u), D, tw: lerp(a.tw, b.tw, u), pt: lerp(a.pt, b.pt, u), two: lerp(a.two, b.two, u) }; }
   // Rotate upper/lower so that the end joint reaches `target`, bending toward `pole`.
@@ -187,11 +206,13 @@ export class Knight {
     const mv = D.clone().sub(this.prevD); this.prevD.copy(D); mv.addScaledVector(D, -mv.dot(D)); const defE = V(1, 0, 0).applyQuaternion(body); defE.addScaledVector(D, -defE.dot(D)); if (defE.lengthSq() < .02) defE.copy(fwd); defE.normalize();
     if (this.attack && mv.length() > .02) { mv.normalize(); if (mv.dot(this.edge) < 0) mv.negate(); this.edge.lerp(mv, .5).normalize(); } else { if (defE.dot(this.edge) < 0) defE.negate(); this.edge.lerp(defE, kf).normalize(); } this.edge.addScaledVector(D, -this.edge.dot(D)).normalize();
     const hand = (k, p, bd) => { const S = n['arm' + k].getWorldPosition(V()), f = p.clone().sub(S); f.addScaledVector(bd, -f.dot(bd)).normalize(); const w = p.clone().addScaledVector(f, -.088), y = f.clone().negate(), x = V().crossVectors(y, bd).normalize(); const pole = V((k === 'L' ? 1 : -1) * lerp(.55, .32, J * (1 - c.two)), -.75, lerp(-.45, -.85, J * (1 - c.two))).applyQuaternion(body); this.ik('arm' + k, 'fore' + k, 'hand' + k, w, pole, V(0, 0, -1)); this.worldRot('hand' + k, Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, bd))); };
-    hand('R', P, D); const gp = V(0, -.088, 0).applyMatrix4(n.handR.matrixWorld); this.grip.copy(gp);
-    const sq = Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(this.edge, D, V().crossVectors(this.edge, D))); this.sword.position.copy(gp); this.sword.quaternion.copy(sq); this.sword.updateMatrixWorld(true);
-    const back = swing, pump = lerp(1, 1.25, fast), free = V(.33 - J * (.035 - back * .05), .90 + J * (.20 - back * .13 * pump) - crouch * .8 + bob * .8, .06 - back * lerp(.15, .25 * pump, J) + J * .13).applyQuaternion(body).add(this.root.position), fd = V(-.1, lerp(-.15, .85, J), lerp(.95, .50, J)).normalize().applyQuaternion(body), on = gp.clone().addScaledVector(D, -.094), tw = ease(clamp(c.two, 0, 1)) * (1 - ru); if (R) { free.lerp(R.horn, ru); fd.lerp(V(-.9, .1, .3).applyQuaternion(body), ru).normalize(); } hand('L', free.lerp(on, tw), fd.lerp(D, tw).normalize());
+    const pump = lerp(1, 1.25, fast), up = this.combat * (1 - J) * (this.armed ? 0 : 1), free = (s, back) => [V(s * (.33 - J * (.035 - back * .05) - up * .10), .90 + J * (.20 - back * .13 * pump) - crouch * .8 + bob * .8 + up * .30, .06 - back * lerp(.15, .25 * pump, J) + J * .13 + up * .26).applyQuaternion(body).add(this.root.position), V(s * -.1, lerp(-.15, .85, Math.max(J, up)), lerp(.95, .50, J)).normalize().applyQuaternion(body)]; // an empty hand
+    if (!this.armed) { const [p, d] = free(-1, -swing); if (R) { p.lerp(V(-.07, 0, 0).applyQuaternion(R.q).add(R.horn), ru); d.lerp(V(.9, .1, .3).applyQuaternion(body), ru).normalize(); } P.copy(p); D.copy(d); }
+    hand('R', P, D); const gp = V(0, -.088, 0).applyMatrix4(n.handR.matrixWorld);
+    if (this.armed) { this.grip.copy(gp); const sq = Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(this.edge, D, V().crossVectors(this.edge, D))); this.sword.position.copy(gp); this.sword.quaternion.copy(sq); if (this.fetch) { const f = this.fetch, u = ease(Math.min(1, (f.t += dt) / .34)); this.sword.position.lerpVectors(f.p, gp, u); this.sword.position.y += Math.sin(u * Math.PI) * .25; this.sword.quaternion.slerpQuaternions(f.q, sq, u); if (u >= 1) this.fetch = null; } this.sword.updateMatrixWorld(true); }
+    const [open, fd] = free(1, swing), on = gp.clone().addScaledVector(D, -.094), tw = this.armed ? ease(clamp(c.two, 0, 1)) * (1 - ru) : 0; if (R) { open.lerp(R.horn, ru); fd.lerp(V(-.9, .1, .3).applyQuaternion(body), ru).normalize(); } hand('L', open.lerp(on, tw), fd.lerp(D, tw).normalize());
     for (const k of ['L', 'R']) { const q = n['arm' + k].quaternion, id = Q(); n['pauld' + k].quaternion.copy(id.slerp(q, .42)); n['pauld' + k].updateMatrixWorld(true); }
-    this.base.copy(gp).addScaledVector(D, .12); this.tip.copy(gp).addScaledVector(D, .955); this.reach = gp.clone().addScaledVector(D, 1.22);
+    if (this.armed) { this.base.copy(gp).addScaledVector(D, .12); this.tip.copy(gp).addScaledVector(D, .955); this.reach = gp.clone().addScaledVector(D, 1.22); }
     this.drape(dt, wasAt);
     this.hurt = Math.max(0, this.hurt - dt); this.dodge = Math.max(0, this.dodge - dt);
   }
@@ -202,5 +223,5 @@ export class Knight {
     const wind = V(3.4, .2, 2.0).multiplyScalar(1 + .5 * Math.sin(T * .6)).addScaledVector(this.vel.clone().clampLength(0, R ? 13 : 5), -.9), gy = R ? this.root.position.y + .55 * ru : this.pos.y; if (R) { const mv2 = this.root.position.clone().sub(wasAt); for (const c of [this.cape, this.front, this.back]) c.shift(mv2); } while (this.acc >= 1 / 60) { this.acc -= 1 / 60; this.cape.step(1 / 60, n.chest.matrixWorld, caps, wind, gy, -1); this.front.step(1 / 60, n.hips.matrixWorld, caps, wind, gy, 1); this.back.step(1 / 60, n.hips.matrixWorld, caps, wind, gy, -1); }
     this.cape.sync(); this.front.sync(); this.back.sync();
   }
-  reset(x, z) { this.pos.set(x, heightAt(x, z), z); this.vel.set(0, 0, 0); this.attack = null; this.queue = false; this.dead = 0; this.hurt = 0; this.dodge = 0; this.crack.value = 0; for (const c of [this.cape, this.front, this.back]) { c.fresh = true; c.loose = false; c.mesh.visible = true; } }
+  reset(x, z) { this.pos.set(x, heightAt(x, z), z); this.vel.set(0, 0, 0); this.attack = null; this.queue = false; this.dead = 0; this.hurt = 0; this.dodge = 0; this.crack.value = 0; this.broken = false; this.armed = true; this.fetch = null; for (const c of [this.cape, this.front, this.back]) { c.fresh = true; c.loose = false; c.mesh.visible = true; } }
 }

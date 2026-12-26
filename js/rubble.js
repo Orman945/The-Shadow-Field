@@ -18,13 +18,11 @@ export class Debris {
   put(o) { this.p[this.i] = o; this.i = (this.i + 1) % this.n; this.m.visible = true; }
   // life: seconds it lies on the ground before it sinks into the grass
   throw(at, vel, size, life) { this.put({ p: at.clone(), v: vel.clone(), q: new THREE.Quaternion().random(), w: V(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(22), s: size, life, t: 0, rest: false }); }
-  recall(to, time) { const a = Math.random() * 6.28, r = 1 + Math.random() * 1.6, p = V(to.x + Math.cos(a) * r, 0, to.z + Math.sin(a) * r); p.y = heightAt(p.x, p.z) + .05; this.put({ p, from: p.clone(), to: to.clone(), time, q: new THREE.Quaternion().random(), w: V(9, 7, 5), s: .5 + Math.random() * .5, t: 0 }); }
   update(dt) {
     if (!this.m.visible) return; const M = new THREE.Matrix4(), z = V(), dq = new THREE.Quaternion(), ax = V(); let any = false, moved = false;
     for (let i = 0; i < this.n; i++) {
       const o = this.p[i]; if (!o) continue; any = true; o.t += dt; let s = o.s; if (o.rest && o.t < o.life - 1.5) continue; moved = true;
-      if (o.to) { const u = o.t / o.time; if (u >= 1) { this.p[i] = null; this.m.setMatrixAt(i, HIDE); continue; } o.p.lerpVectors(o.from, o.to, u * u); o.p.y += Math.sin(u * Math.PI) * .5; }
-      else if (!o.rest) { o.v.y -= 15 * dt; o.p.addScaledVector(o.v, dt); const g = heightAt(o.p.x, o.p.z) + this.lift * o.s; if (o.p.y < g) { o.p.y = g; if (o.v.length() < 1.3) { o.rest = true; } else { o.v.y *= -.28; o.v.x *= .55; o.v.z *= .55; o.w.multiplyScalar(.45); } } }
+      if (!o.rest) { o.v.y -= 15 * dt; o.p.addScaledVector(o.v, dt); const g = heightAt(o.p.x, o.p.z) + this.lift * o.s; if (o.p.y < g) { o.p.y = g; if (o.v.length() < 1.3) { o.rest = true; } else { o.v.y *= -.28; o.v.x *= .55; o.v.z *= .55; o.w.multiplyScalar(.45); } } }
       if (o.t > o.life) { this.p[i] = null; this.m.setMatrixAt(i, HIDE); continue; } if (o.life - o.t < 1.5) s *= (o.life - o.t) / 1.5;
       if (!o.rest) { const a = o.w.length() * dt; if (a > 1e-5) o.q.premultiply(dq.setFromAxisAngle(ax.copy(o.w).normalize(), a)); } this.m.setMatrixAt(i, M.compose(o.p, o.q, z.setScalar(s)));
     } if (moved) this.m.instanceMatrix.needsUpdate = true; if (!any) this.m.visible = false;
