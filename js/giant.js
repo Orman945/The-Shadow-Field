@@ -129,7 +129,7 @@ export class Wealdgrim {
     const g = this.g, k = g.k, sc = lerp(1, BIG / SMALL, this.u); if (!k.broken) for (const n of PLATES[s]) { if (n === 'handL' || n === 'handR' || n === 'neck') continue; const c = k.n[n].getWorldPosition(V()), m = { chest: 9, head: 8, hips: 6 }[n] || 4; for (let i = 0; i < m; i++) { const a = Math.random() * 6.28, r = .16 * sc * (.6 + Math.random() * .7), d = V(Math.cos(a), (Math.random() - .3) * .9, Math.sin(a)), at = c.clone().addScaledVector(d, r); if (n === 'chest') at.y += .1 * sc; this.rubble.throw(at, d.multiplyScalar(2.4 + Math.random() * 3.4).add(V(0, 1.6 + Math.random() * 2, 0)), .55 + Math.random() * .75, 7); } }
     g.audio.giant('crack', undefined, .6 + Math.random() * .5); g.shake = Math.max(g.shake, .22); g.quake = Math.max(g.quake || 0, .16);
   }
-  shove(R, power) { const g = this.g, k = g.k; for (const b of g.beasts.list) { if (b.dead) continue; const d = V(b.pos.x - k.pos.x, 0, b.pos.z - k.pos.z), L = d.length() || .1; if (L < R) { b.vel.copy(d.multiplyScalar(power * (1 - L / R * .6) / L)); g.beasts.go(b, 'back'); } } }
+  shove(R, power) { const g = this.g, k = g.k; for (const b of g.beasts.list) { if (b.dead || b.king) continue; const d = V(b.pos.x - k.pos.x, 0, b.pos.z - k.pos.z), L = d.length() || .1; if (L < R) { b.vel.copy(d.multiplyScalar(power * (1 - L / R * .6) / L)); g.beasts.go(b, 'back'); } } }
 
   // ---------- what he does ----------
   strike() {
@@ -145,7 +145,7 @@ export class Wealdgrim {
     const g = this.g, k = g.k, f = V(Math.sin(k.yaw), 0, Math.cos(k.yaw)), c = k.pos.clone().addScaledVector(f, 1.7 * BIG); c.y = heightAt(c.x, c.z); const S = small ? .55 : 1;
     this.cracks.open(c, small ? 1.5 : 2.9, k.yaw); shared.uShock.value.set(c.x, c.z, 0, S); g.quake = Math.max(g.quake || 0, small ? .7 : 1.5); g.stop = small ? .05 : .09; g.audio.slam(small); g.fx.dust(c, small ? 18 : 60, small ? 4 : 11, small ? .6 : .95, .55); g.fx.dust(c, small ? 8 : 22, small ? 1.5 : 3, small ? .7 : 1.2, .6);
     for (let i = 0; i < (small ? 16 : 46); i++) { const a = Math.random() * 6.28, r = .3 + Math.random() * 1.5 * S, p = V(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r); p.y = heightAt(p.x, p.z) + .1; this.clods.throw(p, V(Math.cos(a) * (1.2 + Math.random() * 4.5) * S, (2.2 + Math.random() * 5.5) * S, Math.sin(a) * (1.2 + Math.random() * 4.5) * S), .35 + Math.random() ** 2 * 1.35, 60); }
-    const R = small ? 3.4 : LEAP.kill; for (const b of [...g.beasts.list]) { if (b.dead) continue; const d = V(b.pos.x - c.x, 0, b.pos.z - c.z), L = d.length() || .1; if (L < R) g.banish(b, d.divideScalar(L), false); } g.slow = 0; this.shove(small ? 6 : LEAP.shove, small ? 7 : 11);
+    const R = small ? 3.4 : LEAP.kill; for (const b of [...g.beasts.list]) { if (b.dead) continue; const d = V(b.pos.x - c.x, 0, b.pos.z - c.z), L = d.length() || .1; if (L < R) g.banish(b, d.divideScalar(L), false, 'slam'); } g.slow = 0; this.shove(small ? 6 : LEAP.shove, small ? 7 : 11);
   }
   bitten(b) { const g = this.g; if (this.state !== 'free' || this.h > .5) return; g.hp = Math.max(0, g.hp - b.k.dmg * TOUGH); g.calm = 0; g.shake = Math.max(g.shake, .25); g.blood = .45; this.flinch = .3; g.audio.hurt(); g.hud(); if (g.hp <= 0) { g.hp = 12; g.hud(); this.say('Wealdgrim gives way.', 3); this.back(); } }
 

@@ -81,7 +81,7 @@ void main(){ float s=position.x; vec3 p=at(s), T=normalize(at(s+.02)-at(s-.02)),
   // ---- the wave
   throw(from, to) { // from, to: the tip of the blade at the start and end of the blow
     const k = this.g.k, w = this.waves.reduce((a, b) => b.t > a.t ? b : a), F = V(Math.sin(k.yaw), 0, Math.cos(k.yaw)), S = to.clone().sub(from); S.addScaledVector(F, -S.dot(F)); if (S.length() < .2) S.set(F.z, 0, -F.x); S.normalize();
-    w.t = 0; w.F = F; w.S = S; w.h = 1.08; w.C = k.pos.clone().addScaledVector(F, .9); w.C.y = heightAt(w.C.x, w.C.z) + w.h; w.wide = Math.max(.3, Math.hypot(S.x, S.z)); w.e = 0; w.u.F.value.copy(F); w.u.S.value.copy(S); w.u.seed.value = R() * 9; w.m.visible = true; this.g.audio.flare(); this.flash = 1;
+    w.t = 0; w.met = false; w.F = F; w.S = S; w.h = 1.08; w.C = k.pos.clone().addScaledVector(F, .9); w.C.y = heightAt(w.C.x, w.C.z) + w.h; w.wide = Math.max(.3, Math.hypot(S.x, S.z)); w.e = 0; w.u.F.value.copy(F); w.u.S.value.copy(S); w.u.seed.value = R() * 9; w.m.visible = true; this.g.audio.flare(); this.flash = 1;
   }
   flyWaves(dt) {
     for (const w of this.waves) {
@@ -90,7 +90,7 @@ void main(){ float s=position.x; vec3 p=at(s), T=normalize(at(s+.02)-at(s-.02)),
       const at = s => w.C.clone().addScaledVector(w.F, (Math.cos(s * 1.2) - .5) * r).addScaledVector(w.S, Math.sin(s * 1.2) * r);
       w.e += dt * 260 * this.q * (1 - u); while (w.e > 1) { w.e--; const s = (R() + R() - 1) * .95, p = at(s); if (R() < .16) this.sparks(p, 1, 2, w.F); else this.add(p.x, p.y, p.z, w.F.x * 4.5, .5 + R(), w.F.z * 4.5, .12, .34 + R() * .34, .24 + R() * .28, .95, 0, 3, 2.5); }
       const head = V().copy(w.C).addScaledVector(w.F, r * .45), side = V(w.F.z, 0, -w.F.x), half = r * .95 * w.wide;
-      for (const b of this.g.beasts.list) { if (b.dead || (b.state === 'form' && b.t < .6)) continue; const d = b.pos.clone().sub(head); if (Math.abs(d.dot(w.F)) < .85 + .4 * b.k.size && Math.abs(d.dot(side)) < half + .4 * b.k.size) { this.burst(b.pos.clone().add(V(0, .6 * b.k.size, 0)), 20, 1.1 * b.k.size); this.g.banish(b, w.F, false); } }
+      for (const b of this.g.beasts.list) { if (b.dead || (b.state === 'form' && b.t < .6) || (b.king && w.met)) continue; const d = b.pos.clone().sub(head); if (Math.abs(d.dot(w.F)) < .85 + .4 * b.k.size && Math.abs(d.dot(side)) < half + .4 * b.k.size) { if (b.king) w.met = true; this.burst(b.pos.clone().add(V(0, .6 * b.k.size, 0)), 20, 1.1 * b.k.size); this.g.banish(b, w.F, false); } }
       for (const s of [-1, -.5, 0, .5, 1]) this.touch(head.clone().addScaledVector(side, s * half), .15);
     }
   }

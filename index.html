@@ -27,6 +27,7 @@ h1,h2,.banner{font-family:"IM Fell English SC",Georgia,serif;font-weight:400;lin
 #count{position:absolute;right:28px;bottom:22px;text-align:right}#count b{font:400 40px/1 "IM Fell English SC",Georgia,serif;display:block}
 #compass{position:absolute;top:16px;left:50%;transform:translateX(-50%);width:min(520px,72vw);height:34px}
 .banner{position:absolute;top:24%;left:0;right:0;text-align:center;font-size:clamp(34px,5vw,64px);opacity:0;transition:opacity .7s}.banner.on{opacity:1}.banner small{display:block;font:18px/1.5 "IM Fell English",Georgia,serif;margin-top:8px}
+#boss{position:absolute;top:62px;left:50%;transform:translateX(-50%);width:min(560px,70vw);text-align:center}#boss b{display:block;font:400 25px/1.2 "IM Fell English SC",Georgia,serif;margin-bottom:6px}#boss .bar{height:11px}#boss .bar i{background:linear-gradient(#e08a34,#8c2f12)}
 #hint{position:absolute;left:0;right:0;bottom:92px;text-align:center;font-size:18px}
 #aim{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-10px;border:1.5px solid rgba(255,238,205,.9);border-radius:50%;opacity:0;box-shadow:0 0 5px rgba(0,0,0,.7),inset 0 0 4px rgba(0,0,0,.5)}
 #blood{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(110,12,6,.75))}
@@ -42,6 +43,7 @@ h1,h2,.banner{font-family:"IM Fell English SC",Georgia,serif;font-weight:400;lin
 <div id="view"></div><canvas id="marks"></canvas><div id="blood"></div>
 <div id="hud" hidden>
   <canvas id="compass" width="1040" height="68"></canvas>
+  <div id="boss" hidden><b>Bratwrath, the Smoked King</b><div class="bar" role="img" aria-label="The king's strength"><i id="bosshp" style="width:100%"></i></div></div>
   <div class="banner" id="banner" role="status"></div><div id="hint"></div><div id="aim"></div>
   <div id="life"><span id="who">The old knight</span><div class="bar"><i id="hp" style="width:100%"></i></div><div class="bar mana" role="img" aria-label="Mana"><i id="mana" style="width:0"></i></div><span id="mtext"></span></div>
   <div id="count"><b id="kills">0</b><span id="left"></span></div>

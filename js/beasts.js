@@ -31,6 +31,7 @@ outgoingLight=vec3(.0035,.0035,.006)+vec3(.040,.045,.075)*pow(rim,2.5)*n*2.; if(
 export class Beasts {
   constructor(scene, models, fx, audio) { this.scene = scene; this.models = models; this.fx = fx; this.audio = audio; this.list = []; this.pool = {}; }
   spawn(kind, x, z) {
+    if (kind === 'king') return this.king.arrive(x, z);
     const k = KINDS[kind]; let b = (this.pool[kind] ??= []).pop();
     if (!b) {
       const o = clone(this.models[kind].scene), u = { uDis: { value: 1 }, uSeed: { value: Math.random() * 9 }, uTop: { value: kind === 'stag' ? 1.80 : 99 } }, mat = shadowMaterial(u), eye = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.1, .7), fog: false }), bones = {}; eye.onBeforeCompile = q => { q.vertexShader = q.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\ntransformed+=normalize(objectNormal)*.016;'); };
@@ -40,7 +41,7 @@ export class Beasts {
     Object.assign(b, { yaw: 0, state: 'form', t: 0, phase: Math.random(), move: 0, dead: false, bit: false, crouch: 0, rear: 0, jaw: 0, side: Math.random() < .5 ? 1 : -1, cool: .6 + Math.random() * 2, smoke: 0, orbit: k.orbit * (.85 + Math.random() * .4), headY: 0, turn: 0 });
     b.pos.set(x, heightAt(x, z), z); b.vel.set(0, 0, 0); b.u.uDis.value = 1; this.scene.add(b.o); this.list.push(b); this.fx.burst(b.pos.clone().add(V(0, .6, 0)), 9, .7, .26); return b;
   }
-  clear() { for (const b of this.list) { this.scene.remove(b.o); this.pool[b.kind].push(b); } this.list.length = 0; }
+  clear() { for (const b of this.list) { if (b.king) { b.leave(); continue; } this.scene.remove(b.o); this.pool[b.kind].push(b); } this.list.length = 0; }
   get alive() { return this.list.filter(b => !b.dead).length; }
   kill(b, dir) {
     b.dead = true; b.state = 'die'; b.t = 0; b.vel.copy(dir).multiplyScalar(2.2); const s = b.k.size * (b.kind === 'bear' ? 1.5 : 1);
@@ -56,7 +57,7 @@ export class Beasts {
   update(dt, hero, onBite) {
     let busy = this.list.filter(b => !b.dead && ['charge', 'wind', 'lunge'].includes(b.state)).length; const limit = 1 + (this.list.length > 2) + (this.list.length > 5);
     for (let i = this.list.length - 1; i >= 0; i--) {
-      const b = this.list[i], k = b.k; b.t += dt; const to = V(hero.pos.x - b.pos.x, 0, hero.pos.z - b.pos.z), far0 = to.length() || 1e-3, G = hero.girth || 0, high = (hero.high || 0) > 2.6, dist = Math.max(.05, far0 - G); to.divideScalar(far0); const want = V(); let face = Math.atan2(to.x, to.z), speed = 0; b.crouchT = 0; b.rearT = 0; b.jawT = 0; b.headT = 0;
+      const b = this.list[i], k = b.k; if (b.king) { if (!b.update(dt, hero)) this.list.splice(i, 1); continue; } b.t += dt; const to = V(hero.pos.x - b.pos.x, 0, hero.pos.z - b.pos.z), far0 = to.length() || 1e-3, G = hero.girth || 0, high = (hero.high || 0) > 2.6, dist = Math.max(.05, far0 - G); to.divideScalar(far0); const want = V(); let face = Math.atan2(to.x, to.z), speed = 0; b.crouchT = 0; b.rearT = 0; b.jawT = 0; b.headT = 0;
       if (b.state === 'form') { b.u.uDis.value = Math.max(0, 1 - b.t / 1.3); if (b.t > 1.3) this.go(b, 'stalk'); }
       else if (b.state === 'stalk') {
         b.cool -= dt; const tan = V(-to.z, 0, to.x).multiplyScalar(b.side); const far = clamp((dist - b.orbit) / 3, -1, 1); want.copy(tan).multiplyScalar(1 - Math.abs(far) * .8).addScaledVector(to, far).normalize(); speed = dist > b.orbit + 6 ? k.run * .9 : k.walk * (far < -.4 ? 1.8 : 1); face = Math.atan2(want.x, want.z); if (dist < b.orbit + 3) b.headT = .6;

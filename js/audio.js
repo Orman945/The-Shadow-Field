@@ -82,6 +82,8 @@ export class Audio {
   slam(small) { this.air?.stop(.05); this.air = null; this.play('quake', { v: small ? .6 : 1, vary: .04 }); if (!small) this.play('crash', { vary: .03, wait: .04 }); }
   // for now the field's own sounds, played lower
   giant(what, pos, v = 1) { const S = { step: ['paw', .62, 1.5], thud: ['land', .95, .8], crack: ['hit', .72, .5], grow: ['bear-growl', .62, 1.2], roar: ['bear-bite', .55, 1.5], shrink: ['bear-growl', .8, .8] }[what]; return this.play(S[0], { pos, rate: S[1], v: S[2] * v, vary: .05, gap: what === 'crack' ? .05 : 0 }); }
+  // ---- the Smoked King: for now the field's own sounds, played lower
+  king(what, pos) { const S = { come: ['roar', .62, 1], roar: ['roar', .55, 1.5], hurt: ['growl', .72, .8], crack: ['crash', 1.25, .7], wind: ['bear-growl', .52, 1.3], swing: ['heavy', .7, 1.3], spit: ['bear-bite', .8, .8], splash: ['paw', .8, .9], gulp: ['growl', .5, 1.3], spew: ['bear-bite', .5, 1.5], thud: ['land', 1.3, .35], crown: ['blade-ring', 1, 1], end: ['bear-bite', .42, 1.7] }[what]; if (!SOUNDS[S[0]]) return null; return this.play(S[0], { pos, rate: S[1], v: S[2], vary: .05, gap: what === 'thud' || what === 'splash' ? .12 : what === 'hurt' ? .35 : 0 }); }
   // ---- the game itself
   horn() { if (this.c?.currentTime - this.last.horn < 6) return; this.tune?.stop(.2); this.tune = this.play('horn'); }
   defeat() { this.tune?.stop(.2); this.tune = this.play('defeat', { wait: 1.1 }); }

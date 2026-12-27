@@ -23,7 +23,7 @@ export class Riding {
   finish(at) { const k = this.g.k, d = this.d; k.pos.copy(at); k.vel.set(0, 0, 0); k.yaw = d.yaw; k.ride = this.r = null; k.girth = k.high = 0; d.ridden = false; d.ctl.aim = null; d.ctl.fire = false; }
   thrown() { this.finish(this.spot()); }
   aimPoint() { // what the middle of the screen points at, with a little help toward a shadow close to it
-    const g = this.g, o = g.cam.position, f = g.cam.getWorldDirection(V()); let best = null, ba = .13; for (const b of g.beasts.list) { if (b.dead) continue; const p = b.pos.clone().add(V(b.vel.x * .3, .6, b.vel.z * .3)); if (p.distanceTo(this.d.pos) > 42) continue; const a = p.clone().sub(o).angleTo(f); if (a < ba) { ba = a; best = p; } } if (best) return best;
+    const g = this.g, o = g.cam.position, f = g.cam.getWorldDirection(V()); let best = null, ba = .13; for (const b of g.beasts.list) { if (b.dead) continue; const p = b.pos.clone().add(V(b.vel.x * .3, b.k.mid ?? .6, b.vel.z * .3)); if (p.distanceTo(this.d.pos) > 42) continue; const a = p.clone().sub(o).angleTo(f); if (a < ba) { ba = a; best = p; } } if (best) return best;
     const p = V(); for (let s = 6; s < 75; s += 1.5) { p.copy(o).addScaledVector(f, s); if (p.y < heightAt(p.x, p.z) + .1) return p; } return p.copy(o).addScaledVector(f, 45);
   }
   steer(K, held) {
@@ -50,7 +50,7 @@ export class Riding {
   }
   burn(dt) {
     const d = this.d, m = d.mouth, f = d.aimDir; for (let a = 2; a < RANGE; a += 1.5) this.g.blaze.touch(m.clone().addScaledVector(f, a), .3 + a * .05); for (const b of this.g.beasts.list) {
-      if (b.dead || (b.state === 'form' && b.t < .6)) continue; const p = b.pos.clone().add(V(0, .6 * b.k.size, 0)).sub(m), a = p.dot(f), lat = p.addScaledVector(f, -a).length(), pool = this.fl.hot > .3 && b.pos.distanceTo(this.fl.land) < 2.7; if ((a > 0 && a < RANGE && lat < 1.0 + a * .10) || pool) { b.burn = (b.burn || 0) + dt; if (b.burn > .12 + Math.max(0, a) / 32) { b.burn = 0; this.fl.burst(b.pos, 26, 1.2 * b.k.size); this.g.banish(b, f, false); } } else b.burn = Math.max(0, (b.burn || 0) - dt);
+      if (b.dead || (b.state === 'form' && b.t < .6)) continue; const p = b.pos.clone().add(V(0, b.k.mid ?? .6 * b.k.size, 0)).sub(m), a = p.dot(f), lat = p.addScaledVector(f, -a).length(), pool = this.fl.hot > .3 && b.pos.distanceTo(this.fl.land) < 2.7; if ((a > 0 && a < RANGE && lat < 1.0 + a * .10 + (b.k.fat ?? 0)) || pool) { b.burn = (b.burn || 0) + dt; if (b.burn > .12 + Math.max(0, a) / 32) { b.burn = 0; this.fl.burst(b.pos, 26, 1.2 * b.k.size); this.g.banish(b, f, false, 'fire'); } } else b.burn = Math.max(0, (b.burn || 0) - dt);
     }
   }
   prompt(on) { if (!on || this.g.hint > 0) return; const near = !this.r && !this.g.k.dead && this.distance() < 4.8 && this.d.grounded && !this.g.k.attack && (!this.g.giant.on || (this.g.giant.state === 'free' && !this.g.giant.act)), t = this.g.giant.near ? 'Press E to take your sword.' : near ? 'Press E to climb onto your dragon.' : this.g.giant.ready ? 'Your mana is full. Press Q to become Wealdgrim.' : ''; if (t !== this.tip) { this.tip = t; document.getElementById('hint').textContent = t; } }

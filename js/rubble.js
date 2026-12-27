@@ -12,7 +12,7 @@ function clod() { let g = new THREE.IcosahedronGeometry(.11, 1); const p = g.att
 
 export class Debris {
   constructor(scene, n, kind) {
-    const mat = kind === 'plate' ? armour('steel') : new THREE.MeshStandardMaterial({ color: 0x4a3826, roughness: 1, envMapIntensity: .6, flatShading: true }); this.m = new THREE.InstancedMesh(kind === 'plate' ? plateShard() : clod(), mat, n); this.m.castShadow = this.m.receiveShadow = true; this.m.frustumCulled = false; this.lift = kind === 'plate' ? .015 : .035; this.n = n; this.i = 0; this.p = Array(n).fill(null); for (let i = 0; i < n; i++) this.m.setMatrixAt(i, HIDE); this.m.visible = false; scene.add(this.m);
+    const mat = kind === 'plate' ? armour('steel') : new THREE.MeshStandardMaterial({ color: kind === 'crumb' ? 0xc08a48 : 0x4a3826, roughness: 1, envMapIntensity: .6, flatShading: true }); this.m = new THREE.InstancedMesh(kind === 'plate' ? plateShard() : clod(), mat, n); this.m.castShadow = this.m.receiveShadow = true; this.m.frustumCulled = false; this.lift = kind === 'plate' ? .015 : .035; this.n = n; this.i = 0; this.p = Array(n).fill(null); for (let i = 0; i < n; i++) this.m.setMatrixAt(i, HIDE); this.m.visible = false; scene.add(this.m);
   }
   clear() { this.p.fill(null); for (let i = 0; i < this.n; i++) this.m.setMatrixAt(i, HIDE); this.m.instanceMatrix.needsUpdate = true; this.m.visible = false; }
   put(o) { this.p[this.i] = o; this.i = (this.i + 1) % this.n; this.m.visible = true; }
@@ -53,6 +53,6 @@ export class Cracks {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); const o = new THREE.Mesh(g, this.mats[Math.random() * 3 | 0]); o.receiveShadow = true; o.renderOrder = 1; this.scene.add(o); this.list.push({ o, x: at.x, z: at.z, r: R * .72 }); if (this.list.length > this.max) { const q = this.list.shift(); this.scene.remove(q.o); q.o.geometry.dispose(); } this.stale = true;
   }
   near(p) { // the grass shader knows the eight closest
-    if (!this.list.length || (!this.stale && this.was && Math.hypot(p.x - this.was.x, p.z - this.was.z) < 2)) return; this.stale = false; this.was = { x: p.x, z: p.z }; const L = [...this.list].sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)); shared.uBare.value.forEach((b, i) => L[i] ? b.set(L[i].x, L[i].z, L[i].r) : b.set(0, 0, 0));
+    const all = [...this.list, ...(this.extra ?? [])]; if ((!all.length && !this.stale) || (!this.stale && this.was && Math.hypot(p.x - this.was.x, p.z - this.was.z) < 2)) return; this.stale = false; this.was = { x: p.x, z: p.z }; const L = all.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)); shared.uBare.value.forEach((b, i) => L[i] ? b.set(L[i].x, L[i].z, L[i].r) : b.set(0, 0, 0));
   }
 }
