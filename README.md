@@ -56,7 +56,7 @@ Then open http://localhost:8000. Opening `index.html` by double click does not w
 
 ## Bratwrath, the Smoked King
 
-After the sixth pack a flying sausage in a bun comes down from the sky, and again after every sixth pack from there on. He thrusts, sweeps and slams with a carving fork, dives from above, and spits ketchup: single lumps at whoever is far away or in the air, and a long stream when his belly swells. The puddles burn and slow. Hits break the bun off him piece by piece; then his wings tear, he falls, and he fights on burnt black. Open the page with `?boss` to start with him.
+After the third pack a flying sausage in a bun comes down from the sky, and again after every sixth pack from there on. He thrusts, sweeps and slams with a carving fork, dives from above, and spits ketchup: single lumps at whoever is far away or in the air, and a long stream when his belly swells. The puddles burn and slow. Hits break the bun off him piece by piece; then his wings tear, he falls, and he fights on burnt black. Open the page with `?boss` to start with him.
 
 His numbers are at the top of `js/king.js`; the ketchup is `js/sauce.js`. The model comes from the scripts in `tools/king/` alone: `build.py` shapes and paints him, `glb.py` writes `assets/king.glb`, and `scene.py` builds him in Blender with his skeleton. They need Python with bpy, numpy, scipy, pillow, numba, xatlas and scikit-image.
 

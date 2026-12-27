@@ -19,11 +19,12 @@ import { King } from './king.js';
 
 const $ = i => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, TEST = location.search.includes('test');
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
-const WAVES = [['wolf', 'wolf', 'wolf'], ['wolf', 'wolf', 'boar', 'boar'], ['stag', 'wolf', 'wolf', 'boar', 'wolf'], ['bear', 'wolf', 'wolf', 'stag'], ['stag', 'stag', 'boar', 'boar', 'boar', 'wolf', 'wolf'], ['bear', 'bear', 'stag', 'wolf', 'wolf', 'wolf', 'boar', 'boar'], ['king']], KING = WAVES.length - 1; // the king comes after the last pack, and again after every sixth one
-const waveOf = n => WAVES[n] ?? ((n - KING) % 6 === 0 ? ['king'] : Array.from({ length: Math.min(12, 6 + n - WAVES.length + 2) }, () => ['wolf', 'wolf', 'boar', 'stag', 'bear'][Math.random() * 5 | 0]));
+const WAVES = [['wolf', 'wolf', 'wolf'], ['wolf', 'wolf', 'boar', 'boar'], ['stag', 'wolf', 'wolf', 'boar', 'wolf'], ['king'], ['bear', 'wolf', 'wolf', 'stag'], ['stag', 'stag', 'boar', 'boar', 'boar', 'wolf', 'wolf'], ['bear', 'bear', 'stag', 'wolf', 'wolf', 'wolf', 'boar', 'boar']], KING = 3; // the king comes after the third pack, and again after every sixth pack from there on
+const waveOf = n => WAVES[n] ?? ((n - KING) % 7 === 0 ? ['king'] : Array.from({ length: Math.min(12, 6 + n - WAVES.length + 2) }, () => ['wolf', 'wolf', 'boar', 'stag', 'bear'][Math.random() * 5 | 0]));
 function blade(c, x, y, s) { // a small sword, point down
   c.save(); c.translate(x, y); c.scale(s, s); c.fillStyle = '#ffc766'; c.beginPath(); c.moveTo(0, 24); c.lineTo(-3.2, 17); c.lineTo(-3.2, -7); c.lineTo(-11, -7); c.lineTo(-11, -11); c.lineTo(-2, -11); c.lineTo(-2, -20); c.lineTo(2, -20); c.lineTo(2, -11); c.lineTo(11, -11); c.lineTo(11, -7); c.lineTo(3.2, -7); c.lineTo(3.2, 17); c.closePath(); c.fill(); c.beginPath(); c.arc(0, -21.5, 3.4, 0, 7); c.fill(); c.restore();
 }
+const packNo = n => n - Math.floor((n - KING - 1) / 7 + 1); // which pack this is, not counting the king
 const NUM = ['first', 'second', 'third', 'fourth', 'fifth', 'last'];
 
 async function bytes(name, tick) {
@@ -112,8 +113,8 @@ class Game {
   waves(dt) {
     this.calm += dt; if (this.calm > 7 && this.hp < 100) { this.hp = Math.min(100, this.hp + dt * 3); $('hp').style.width = this.hp + '%'; }
     if (this.queue.length) { this.spawnT -= dt; if (this.spawnT <= 0 && this.beasts.alive < 8) { this.spawnT = .7; const a = this.yaw + (Math.random() - .5) * (this.first ? 1.0 : 3.6), d = this.first ? 15 : 17 + Math.random() * 9; this.first = false; const x = this.k.pos.x + Math.sin(a) * d, z = this.k.pos.z + Math.cos(a) * d, r = Math.hypot(x, z), s = r > LIMIT - 5 ? (LIMIT - 5) / r : 1; this.audio.form(this.beasts.spawn(this.queue.shift(), x * s, z * s).pos); this.hud(); } return; }
-    if (this.beasts.alive) return; if (this.cleared) { this.cleared = false; this.wave++; this.hp = Math.min(100, this.hp + 30); this.hud(); if (this.wave === WAVES.length) { this.winT = this.king.dead ? 6.5 : 2.4; } } if (this.winT > 0) { if ((this.winT -= dt) <= 0) { this.k.planted = this.k.armed ? 1 : 0; this.finish('win'); } return; }
-    this.gap -= dt; if (this.gap <= 0) { this.queue = [...waveOf(this.wave)]; this.spawnT = .2; this.first = true; this.gap = 4; this.audio.horn(); if (this.queue[0] === 'king') { this.hud(); return; } const names = [...new Set(this.queue)].map(n => this.queue.filter(q => q === n).length > 1 ? { wolf: 'wolves', boar: 'boars', stag: 'stags', bear: 'bears' }[n] : 'a ' + n); this.say(NUM[this.wave] ? `The ${NUM[this.wave]} pack` : `Pack ${this.wave + 1}`, names.join(', ').replace(/, ([^,]*)$/, ' and $1').replace(/^./, c => c.toUpperCase())); this.hud(); }
+    if (this.beasts.alive) return; if (this.cleared) { this.cleared = false; this.wave++; this.hp = Math.min(100, this.hp + 30); this.hud(); if (this.wave === WAVES.length) this.winT = 2.4; } if (this.winT > 0) { if ((this.winT -= dt) <= 0) { this.k.planted = this.k.armed ? 1 : 0; this.finish('win'); } return; }
+    this.gap -= dt; if (this.gap <= 0) { this.queue = [...waveOf(this.wave)]; this.spawnT = .2; this.first = true; this.gap = 4; this.audio.horn(); if (this.queue[0] === 'king') { this.hud(); return; } const no = packNo(this.wave), names = [...new Set(this.queue)].map(n => this.queue.filter(q => q === n).length > 1 ? { wolf: 'wolves', boar: 'boars', stag: 'stags', bear: 'bears' }[n] : 'a ' + n); this.say(NUM[no] ? `The ${NUM[no]} pack` : `Pack ${no + 1}`, names.join(', ').replace(/, ([^,]*)$/, ' and $1').replace(/^./, c => c.toUpperCase())); this.hud(); }
   }
   camera(dt) {
     const k = this.k, c = this.cam, f = this.fwd; let P, T;
