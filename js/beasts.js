@@ -38,7 +38,7 @@ export class Beasts {
       o.traverse(m => { if (m.isMesh) { m.material = m.material.name === 'eye' ? eye : mat; m.castShadow = m.material === mat; m.frustumCulled = false; } if (m.isBone) bones[m.name] = m; });
       b = { kind, k, o, u, eye, bones, bind: {}, pos: V(), vel: V(), up: V(0, 1, 0), q: new THREE.Quaternion() }; for (const n in bones) b.bind[n] = bones[n].position.clone(); o.scale.setScalar(k.size);
     }
-    Object.assign(b, { yaw: 0, state: 'form', t: 0, phase: Math.random(), move: 0, dead: false, bit: false, crouch: 0, rear: 0, jaw: 0, side: Math.random() < .5 ? 1 : -1, cool: .6 + Math.random() * 2, smoke: 0, orbit: k.orbit * (.85 + Math.random() * .4), headY: 0, turn: 0 });
+    Object.assign(b, { yaw: 0, state: 'form', t: 0, phase: Math.random(), move: 0, dead: false, bit: false, crouch: 0, rear: 0, jaw: 0, side: Math.random() < .5 ? 1 : -1, cool: .6 + Math.random() * 2, smoke: 0, orbit: k.orbit * (.85 + Math.random() * .4), headY: 0, turn: 0, vy: 0, hop: 0, spin: 0 });
     b.pos.set(x, heightAt(x, z), z); b.vel.set(0, 0, 0); b.u.uDis.value = 1; this.scene.add(b.o); this.list.push(b); this.fx.burst(b.pos.clone().add(V(0, .6, 0)), 9, .7, .26); return b;
   }
   clear() { for (const b of this.list) { if (b.king) { b.leave(); continue; } this.scene.remove(b.o); this.pool[b.kind].push(b); } this.list.length = 0; }
@@ -83,7 +83,7 @@ export class Beasts {
     const { bones: B, k } = b, sp = Math.hypot(b.vel.x, b.vel.z), f = 1 - Math.exp(-dt * 10), gy = heightAt(b.pos.x, b.pos.z); b.pos.y = gy; b.move = lerp(b.move, clamp(sp / k.run, 0, 1.2), f); b.crouch = lerp(b.crouch, b.crouchT, f); b.rear = lerp(b.rear, b.rearT, f * .7); b.jaw = lerp(b.jaw, b.jawT, f); b.headY = lerp(b.headY, b.headT || 0, f * .5);
     const run = clamp((b.move - .35) / .45, 0, 1), go = clamp(sp / k.walk, 0, 1), stride = lerp(k.stride * .62, k.stride * 1.35, run); if (b.state !== 'die') { const was = b.phase; b.phase = (was + sp * dt / stride) % 1; if (sp > .4 && b.state !== 'form' && (b.phase < was || (was < .5 && b.phase >= .5))) this.audio.hoof(b, run); }
     const ph = b.phase * Math.PI * 2, A = k.leg * lerp(.62, 1.15, run) * go, T = shared.uTime.value + b.u.uSeed.value * 7, leap = b.state === 'lunge' ? Math.sin(clamp(b.t / .5, 0, 1) * Math.PI) : 0;
-    normalAt(b.pos.x, b.pos.z, b.up); b.up.lerp(V(0, 1, 0), .35).normalize(); b.o.position.copy(b.pos); b.o.position.y += leap * (b.kind === 'wolf' ? .38 : .12) - .03;
+    normalAt(b.pos.x, b.pos.z, b.up); b.up.lerp(V(0, 1, 0), .35).normalize(); b.o.position.copy(b.pos); if (b.vy || b.hop) { b.hop = Math.max(0, b.hop + b.vy * dt); b.vy = b.hop ? b.vy - 15 * dt : 0; b.spin += dt * 5; } b.o.position.y += b.hop + leap * (b.kind === 'wolf' ? .38 : .12) - .03;
     const fw = V(Math.sin(b.yaw), 0, Math.cos(b.yaw)), x = V().crossVectors(b.up, fw).normalize(), z = V().crossVectors(x, b.up); b.o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, b.up, z));
     const r = (n, x, y = 0, z = 0) => B[n]?.rotation.set(x, y, z), gal = Math.sin(ph) * run * go, tl = clamp(b.turn, -1.5, 1.5);
     B.root.position.y = b.bind.root.y * (1 - .13 * b.crouch) + Math.abs(Math.sin(ph)) * .03 * go + gal * .05 + Math.sin(T * 1.6) * .006; r('root', gal * .10 - b.rear * .62 + b.crouch * -.05 - leap * .16, 0, 0);
