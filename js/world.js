@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { shape, surface, stop, clear, cover, CASTLE, MOUNT, FOOT } from './layout.js';
 
 export const SUN = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 24), THREE.MathUtils.degToRad(38));
 export const SIZE = 1400, LIMIT = 430;
@@ -30,8 +31,9 @@ function landHeight(x, z) {
   return h;
 }
 const N1 = GRID + 1, H = new Float32Array(N1 * N1);
-for (let j = 0; j < N1; j++) for (let i = 0; i < N1; i++) H[j * N1 + i] = landHeight(i * CELL - SIZE / 2, j * CELL - SIZE / 2);
-export function heightAt(x, z) {
+for (let j = 0; j < N1; j++) for (let i = 0; i < N1; i++) { const x = i * CELL - SIZE / 2, z = j * CELL - SIZE / 2; H[j * N1 + i] = shape(x, z, landHeight(x, z)); }
+export function heightAt(x, z) { return surface(x, z, landAt(x, z)); } // what feet stand on: the land, or a floor above it
+function landAt(x, z) {
   let u = (x + SIZE / 2) / CELL, v = (z + SIZE / 2) / CELL; u = Math.min(GRID - 1e-3, Math.max(0, u)); v = Math.min(GRID - 1e-3, Math.max(0, v));
   const i = u | 0, j = v | 0, f = u - i, g = v - j, k = j * N1 + i;
   return (H[k] * (1 - f) + H[k + 1] * f) * (1 - g) + (H[k + N1] * (1 - f) + H[k + N1 + 1] * f) * g;
@@ -63,8 +65,13 @@ function plantAtlas() { // four wild plants: seed head, daisy, knapweed, dry sta
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
+function coverTexture() { // how much grass, stone and bare earth there is
+  const n = 1024, d = new Uint8Array(n * n * 4); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = (j * n + i) * 4, c = cover((i + .5) / n * SIZE - SIZE / 2, (j + .5) / n * SIZE - SIZE / 2); d[k] = c[0] * 255; d[k + 1] = c[1] * 255; d[k + 2] = c[2] * 255; d[k + 3] = 255; }
+  const t = new THREE.DataTexture(d, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+
 // ---------- shared shader code ----------
-export const shared = { uTime: { value: 0 }, uNoise: { value: null }, uHeight: { value: null }, uShade: { value: null }, uTurf: { value: null }, uHero: { value: new THREE.Vector3() }, uCenter: { value: new THREE.Vector3() }, uStep: { value: 1 }, uShock: { value: new THREE.Vector4(0, 0, 9, 0) }, uBare: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 0, 0)) }, uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() } };
+export const shared = { uTime: { value: 0 }, uNoise: { value: null }, uHeight: { value: null }, uShade: { value: null }, uCover: { value: null }, uTurf: { value: null }, uHero: { value: new THREE.Vector3() }, uCenter: { value: new THREE.Vector3() }, uStep: { value: 1 }, uShock: { value: new THREE.Vector4(0, 0, 9, 0) }, uBare: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 0, 0)) }, uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() } };
 const v3 = v => `vec3(${v.x.toFixed(5)},${v.y.toFixed(5)},${v.z.toFixed(5)})`;
 // A ring that runs out through the ground from a heavy blow: x and z of the blow, its age, its strength.
 const SHOCK = /* glsl */`uniform vec4 uShock; float shock(vec2 p){ float d=distance(p,uShock.xy), s=d-uShock.z*17.; return uShock.w*exp(-s*s*.22)*exp(-d*.13)*smoothstep(1.1,.2,uShock.z); }\n`;
@@ -97,7 +104,7 @@ vec3 airlight(vec3 col, vec3 vp){ float d=length(vp); vec3 w=(vec4(vp/d,0.)*view
 export class World {
   constructor(renderer, scene, trees) {
     this.scene = scene; this.quality = 1; this.solids = [];
-    shared.uNoise.value = noiseTexture(); shared.uTurf.value = turfTexture();
+    shared.uNoise.value = noiseTexture(); shared.uTurf.value = turfTexture(); shared.uCover.value = coverTexture();
     const hd = new Uint16Array(N1 * N1); for (let i = 0; i < H.length; i++) hd[i] = THREE.DataUtils.toHalfFloat(H[i]);
     const ht = new THREE.DataTexture(hd, N1, N1, THREE.RedFormat, THREE.HalfFloatType); ht.magFilter = ht.minFilter = THREE.LinearFilter; ht.needsUpdate = true; shared.uHeight.value = ht;
     this.sky(renderer); this.placeTrees(trees); this.terrain(); this.mountains(); this.grass(); this.rocks();
@@ -130,6 +137,7 @@ export class World {
     put(-17, 31, 'oakB', 1.0); put(34, 52, 'oakA', .95);
     let guard = 0; while (spots.length < 74 && guard++ < 6000) { const a = r() * 6.28, d = 30 + Math.sqrt(r()) * 600, x = Math.cos(a) * d, z = Math.sin(a) * d; if (ok(x, z, 38)) put(x, z, ['oakA', 'oakB', 'ash'][r() * 3 | 0], .7 + r() * .5); }
     const nT = spots.length; guard = 0; while (spots.length < nT + 60 && guard++ < 6000) { const a = r() * 6.28, d = 22 + Math.sqrt(r()) * 420, x = Math.cos(a) * d, z = Math.sin(a) * d; if (ok(x, z, 9)) put(x, z, 'bush', .22 + r() * .26); }
+    for (let i = spots.length - 1; i >= 0; i--) if (clear(spots[i].x, spots[i].z, spots[i].kind === 'bush' ? 0 : 3)) spots.splice(i, 1); // room for the castle, the mountain and the road
     this.spots = spots; this.inst = {};
     const mk = (key, geoName, n) => { this.inst[key] = ['wood', 'leaf'].map(p => { const src = G[geoName + '_' + p], m = new THREE.InstancedMesh(src.geometry, matFor(src), n); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.geometry.setAttribute('aBurn', new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2)); if (p === 'leaf') m.customDepthMaterial = this.leafDepth(src.material.map); this.scene.add(m); return m; }); };
     for (const k of ['oakA', 'oakB', 'ash']) { const n = spots.filter(s => s.kind === k).length; mk(k, k, n); mk(k + 'Far', k + 'Far', n); } mk('bush', 'bush', 60);
@@ -137,6 +145,7 @@ export class World {
     // baked soft shade of every tree, for the distance
     const n = 1024, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, n, n); g.filter = 'blur(1.3px)';
     for (const s of spots) { const hgt = { oakA: 17, oakB: 26, ash: 20, bush: 7 }[s.kind] * s.s, w = { oakA: 5, oakB: 11, ash: 6, bush: 2.5 }[s.kind] * s.s, L = hgt / Math.tan(Math.asin(SUN.y)), dx = -SUN.x / Math.hypot(SUN.x, SUN.z), dz = -SUN.z / Math.hypot(SUN.x, SUN.z), k = n / SIZE; g.save(); g.translate((s.x + SIZE / 2) * k, (s.z + SIZE / 2) * k); g.rotate(Math.atan2(dz, dx)); g.fillStyle = 'rgba(0,0,0,.85)'; g.beginPath(); g.ellipse(L * .62 * k, 0, L * .42 * k, w * k, 0, 0, 7); g.fill(); g.fillRect(0, -.6 * k, L * .4 * k, 1.2 * k); g.restore(); }
+    { const k = n / SIZE, L = Math.hypot(SUN.x, SUN.z), dx = -SUN.x / L, dz = -SUN.z / L, cone = (x, z, r, h) => { const far = h / Math.tan(Math.asin(SUN.y)); g.fillStyle = 'rgba(0,0,0,.9)'; g.beginPath(); g.moveTo((x - dz * r + SIZE / 2) * k, (z + dx * r + SIZE / 2) * k); g.lineTo((x + dx * far + SIZE / 2) * k, (z + dz * far + SIZE / 2) * k); g.lineTo((x + dz * r + SIZE / 2) * k, (z - dx * r + SIZE / 2) * k); g.fill(); }; cone(MOUNT.x, MOUNT.z, FOOT - 6, 44); }
     const t = new THREE.CanvasTexture(c); t.flipY = false; shared.uShade.value = t;
   }
   leafDepth(map) { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: .45, side: THREE.DoubleSide }); m.onBeforeCompile = s => { s.uniforms.uTime = shared.uTime; s.vertexShader = 'uniform float uTime;\n' + BURN_V + s.vertexShader.replace('#include <begin_vertex>', SWAY + BURN_SET); s.fragmentShader = BURN_F + s.fragmentShader.replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\nif(ash(vB)<vBurn.y) discard;'); }; return m; }
@@ -167,11 +176,14 @@ export class World {
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, shared);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vUp;\n' + SHOCK).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y+=shock(position.xz)*.30; vW=(modelMatrix*vec4(position,1.)).xyz; vUp=normal.y;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vUp; uniform sampler2D uTurf;' + LAND)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vUp; uniform sampler2D uTurf, uCover;' + LAND)
         .replace('#include <color_fragment>', `float dry; vec3 mc=meadow(vW.xz,dry); float dist=length(vViewPosition);
           vec3 t1=texture2D(uTurf,vW.xz/2.3).rgb, t2=texture2D(uTurf,vW.zx/13.7+.2).rgb; vec3 tx=mix(t1*t2*12.,t2*4.,smoothstep(18.,80.,dist)); tx=mix(tx,vec3(1.),smoothstep(120.,420.,dist)*.75);
           float soil=smoothstep(.60,.72,texture2D(uNoise,vW.xz/37.).g)*(1.-smoothstep(40.,140.,dist))*.6;
           diffuseColor.rgb=mix(mc*mix(1.05,.86,smoothstep(30.,140.,dist)),vec3(.105,.078,.046),soil)*clamp(tx,.4,1.9)*mix(.85,1.,smoothstep(12.,75.,dist));
+          ${far ? '' : `vec3 cv=texture2D(uCover,vW.xz/${SIZE.toFixed(1)}+.5).rgb; float cn=texture2D(uNoise,vW.xz/5.3).b, cm=texture2D(uNoise,vW.xz/19.).g; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.150,.112,.070)*(.55+cn*.6+cm*.4),cv.b);
+          vec2 cq=mat2(.5,.866,-.866,.5)*vW.xz/.62; cq.x+=.5*step(1.,mod(cq.y,2.)); vec2 cf=abs(fract(cq)-.5); float joint=smoothstep(.36,.49,max(cf.x,cf.y)+(cn-.5)*.12)*(1.-smoothstep(25.,70.,dist)), slab=fract(sin(dot(floor(cq),vec2(12.9,78.2)))*437.5);
+          vec3 stone=vec3(.135,.124,.108)*(.55+cm*.55+cn*.25)*(.82+slab*.36*(1.-smoothstep(30.,90.,dist)))*(1.-joint*.62); stone=mix(vec3(.150,.140,.125)*(.35+cn*.9+cm*.3),stone,smoothstep(.90,.985,vUp)); diffuseColor.rgb=mix(diffuseColor.rgb,stone,smoothstep(.35,.65,cv.g+(cn-.5)*.3));`}
           ${far ? `float rk=smoothstep(.93,.80,vUp+(texture2D(uNoise,vW.xz/160.).g-.5)*.12); diffuseColor.rgb=mix(diffuseColor.rgb*.85,vec3(.17,.16,.15)*(.6+.8*texture2D(uNoise,vW.xz/90.+vW.y/120.).b),rk); float wood=smoothstep(.52,.60,texture2D(uNoise,vW.xz/420.).g)*(1.-rk)*smoothstep(300.,120.,vW.y); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.028,.042,.016),wood*.85); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.82,.86),smoothstep(330.,430.,vW.y+60.*(texture2D(uNoise,vW.xz/300.).b-.5)));` : ''}`)
         .replace('#include <opaque_fragment>', 'outgoingLight*=landLight(vW.xz);\n#include <opaque_fragment>');
     };
@@ -214,10 +226,10 @@ export class World {
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, shared);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-attribute vec4 off; attribute vec3 blade; uniform sampler2D uHeight; uniform vec3 uCenter; varying float vT; varying vec3 vTint; varying vec3 vW; varying float vL; uniform float uStep; uniform vec3 uBare[8];` + SHOCK + LAND)
+attribute vec4 off; attribute vec3 blade; uniform sampler2D uHeight, uCover; uniform vec3 uCenter; varying float vT; varying vec3 vTint; varying vec3 vW; varying float vL; uniform float uStep; uniform vec3 uBare[8];` + SHOCK + LAND)
         .replace('#include <begin_vertex>', `
 vec2 root=mod(off.xy-uCenter.xz,${F(tile)})+uCenter.xz-${F(tile / 2)}; float cd=distance(root,uCenter.xz);
-float gone=smoothstep(${F(farR)},${F(farR * .8)},cd+off.z*${F(farR * .12)})${near ? `*smoothstep(${F(near * .8)},${F(near * 1.25)},cd+off.w*${F(near * .2)})` : ''};
+float gone=smoothstep(${F(farR)},${F(farR * .8)},cd+off.z*${F(farR * .12)})${near ? `*smoothstep(${F(near * .8)},${F(near * 1.25)},cd+off.w*${F(near * .2)})` : ''}; gone*=smoothstep(.15,.9,texture2D(uCover,root/${SIZE.toFixed(1)}+.5).r+(off.z-.5)*.3);
 float hgt=texture2D(uHeight,((root+${F(SIZE / 2)})/${F(CELL)}+.5)/${F(N1)}).r, dry; vec3 mc=meadow(root,dry);
 float lush=texture2D(uNoise,root/23.).g, h=${F(tall)}*(.45+.75*off.z)*(.55+.95*lush)*gone;
 float ca=cos(off.w*6.283), sa=sin(off.w*6.283); vec3 lp=position; lp.xz=mat2(ca,-sa,sa,ca)*lp.xz*smoothstep(0.,.25,gone)*(${map ? '1.' : '.75+.6*off.z'}); float t=blade.x;
@@ -240,7 +252,7 @@ vT=t; vW=transformed; vL=landLight(root); vTint=mix(mc*${map ? '1.' : near > 20 
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = fbm(v.x * 1.4 + 5, v.y * 1.4 + v.z * 1.7 + 9, 5), q = .62 + Math.round(n * 7) / 7 * .38 + n * .37; v.multiplyScalar(q); v.y *= .62; p.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({ color: 0x4a4842, roughness: .95 }); mat.onBeforeCompile = s => { s.uniforms.uNoise = shared.uNoise; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO; varying float vUpp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position; vUpp=normal.y;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO; varying float vUpp; uniform sampler2D uNoise;').replace('#include <color_fragment>', 'float a=texture2D(uNoise,vO.xy*.9).b, b=texture2D(uNoise,vO.zy*.5+.3).g, l=texture2D(uNoise,vO.xz*1.3).r; diffuseColor.rgb*=.35+a*.6+b*.5; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.055,.060,.026),smoothstep(.40,.75,l*.6+a*.4)*smoothstep(.0,.9,vUpp)*.75);'); };
     const n = 46, m = new THREE.InstancedMesh(g, mat, n), q = new THREE.Quaternion(), e = new THREE.Euler();
-    for (let i = 0; i < n; i++) { const a = r() * 6.28, d = i < 3 ? 9 + i * 7 : 25 + Math.sqrt(r()) * 380, x = Math.cos(a) * d, z = Math.sin(a) * d, s = .35 + r() * r() * 1.7; m.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) + s * .1, z), q.setFromEuler(e.set(r() * .5, r() * 6, r() * .5)), new THREE.Vector3(s, s * (.7 + r() * .5), s))); if (s > .6) this.solids.push({ x, z, r: s * .85 }); }
+    for (let i = 0; i < n; i++) { const a = r() * 6.28, d = i < 3 ? 9 + i * 7 : 25 + Math.sqrt(r()) * 380, x = Math.cos(a) * d, z = Math.sin(a) * d, s = (.35 + r() * r() * 1.7) * (clear(x, z) ? 0 : 1); m.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) + s * .1, z), q.setFromEuler(e.set(r() * .5, r() * 6, r() * .5)), new THREE.Vector3(s, s * (.7 + r() * .5), s))); if (s > .6) this.solids.push({ x, z, r: s * .85 }); }
     m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.scene.add(m);
   }
   setQuality(q) { this.quality = q; for (const r of this.rings) r.g.instanceCount = Math.floor(r.count * q); this.lastSort = null; }
@@ -251,7 +263,7 @@ vT=t; vW=transformed; vL=landLight(root); vTint=mix(mc*${map ? '1.' : near > 20 
     s.target.position.set(x + fwd.x * 14 | 0, y, z + fwd.z * 14 | 0); s.position.copy(s.target.position).addScaledVector(SUN, 130);
     if (!this.lastSort || this.lastSort.distanceToSquared(cam) > 64) this.sortTrees(cam);
   }
-  collide(p, rad) { for (const s of this.solids) { const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz), m = s.r + rad; if (d < m && d > 1e-4) { p.x = s.x + dx / d * m; p.z = s.z + dz / d * m; } } const r = Math.hypot(p.x, p.z); if (r > LIMIT) { p.x *= LIMIT / r; p.z *= LIMIT / r; return true; } return false; }
+  collide(p, rad, air = false) { if (!air) stop(p, Math.max(rad, .3), rad < 0); for (const s of this.solids) { const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz), m = s.r + rad; if (d < m && d > 1e-4) { p.x = s.x + dx / d * m; p.z = s.z + dz / d * m; } } const r = Math.hypot(p.x, p.z); if (r > LIMIT) { p.x *= LIMIT / r; p.z *= LIMIT / r; return true; } return false; }
 }
 const BURN_V = 'attribute vec2 aBurn; varying vec3 vB; varying vec2 vBurn;\n', BURN_SET = '\nvB=position; vBurn=aBurn;', BURN_F = `varying vec3 vB; varying vec2 vBurn;
 float ash1(vec3 p){ return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453); }

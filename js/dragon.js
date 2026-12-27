@@ -1,6 +1,7 @@
 // The dragon: ground gait with planted feet, wing beats and glides, take-off and landing, aimed neck, and the fire he breathes.
 import * as THREE from 'three';
 import { shared, heightAt, normalAt, SUN, LIMIT } from './world.js';
+import { ceiling } from './layout.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, D2R = Math.PI / 180;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), damp = (r, dt) => 1 - Math.exp(-r * dt);
 const Y = V(0, 1, 0), X = V(1, 0, 0);
@@ -47,7 +48,7 @@ export class Dragon {
     const c = this.ctl; c.fire = false; c.aim = null; if (!this.goal) { c.speed = 0; c.lift = this.air ? -1 : 0; c.yaw = this.yaw; return; }
     const g = this.goal, dx = g.x - this.pos.x, dz = g.z - this.pos.z, d = Math.hypot(dx, dz); c.yaw = Math.atan2(dx, dz); const off = Math.abs(wrap(c.yaw - this.yaw));
     if (!this.air) { if (d > 26) { c.lift = off < .6 ? 1 : 0; c.speed = 3; } else { c.lift = 0; c.speed = d > 4.6 ? Math.min(6.5, (d - 3.6) * 1.2) * (off > 1 ? .35 : 1) : 0; if (d <= 4.6) this.goal = null; } return; }
-    c.speed = clamp((d - 7) * .75, 0, 22) * (off > 1.1 && d < 30 ? .4 : 1); if (d < 14) { c.lift = -1; } else c.lift = this.h < Math.min(14, d * .28) ? 1 : this.h > d * .45 + 4 ? -.7 : 0;
+    c.speed = clamp((d - 7) * .75, 0, 22) * (off > 1.1 && d < 30 ? .4 : 1); if (d < 14) { c.lift = -1; } else c.lift = this.blocked || this.h < Math.min(14, d * .28) ? 1 : this.h > d * .45 + 4 ? -.7 : 0;
   }
   move(dt, world) {
     const c = this.ctl; if (!this.ridden) this.pilot(); this.t += dt; const ground = heightAt(this.pos.x, this.pos.z);
@@ -58,14 +59,17 @@ export class Dragon {
     this.turn = lerp(this.turn, wantTurn, damp(this.air ? 3.2 : 5, dt)); this.yaw += this.turn * dt;
     const slow = this.air ? 1 : lerp(1, .55, clamp(Math.abs(dy) - .5, 0, 1)), near = this.air && c.lift < 0 ? lerp(.30, 1, smooth(1, 14, this.h)) : 1; let want = this.launch > 0 ? this.speed * .6 : c.speed * slow * near;
     this.speed = lerp(this.speed, want, damp(this.air ? (want > this.speed ? .75 : 1.0) : 2.4, dt)); if (!this.air && Math.abs(this.speed) < .03 && !want) this.speed = 0;
-    const f = V(Math.sin(this.yaw), 0, Math.cos(this.yaw)); this.pos.x += f.x * this.speed * dt; this.pos.z += f.z * this.speed * dt; this.edge = false;
-    if (this.h < 11) this.edge = world.collide(this.pos, .95); else { const r = Math.hypot(this.pos.x, this.pos.z); if (r > LIMIT) { this.pos.x *= LIMIT / r; this.pos.z *= LIMIT / r; this.edge = true; } }
+    const f = V(Math.sin(this.yaw), 0, Math.cos(this.yaw)), ox = this.pos.x, oz = this.pos.z; this.pos.x += f.x * this.speed * dt; this.pos.z += f.z * this.speed * dt; this.edge = false;
+    if (this.h < 11) this.edge = world.collide(this.pos, .95, this.air); else { const r = Math.hypot(this.pos.x, this.pos.z); if (r > LIMIT) { this.pos.x *= LIMIT / r; this.pos.z *= LIMIT / r; this.edge = true; } }
+    // over roofs, water and the mountain there is a lowest height for him; if he is far below it, he may not go there at all
+    let low = ceiling(this.pos.x, this.pos.z); this.blocked = false; if (low !== null && this.pos.y < low - .8 && low >= (ceiling(ox, oz) ?? -1e9)) { this.pos.x = ox; this.pos.z = oz; low = ceiling(ox, oz); this.blocked = true; this.speed *= Math.exp(-dt * 6); }
     const g = heightAt(this.pos.x, this.pos.z); this.landed = false;
     if (this.air) {
       let v = c.lift > 0 ? 7.2 * c.lift : c.lift < 0 ? 9.5 * c.lift : 0; const h = this.pos.y - g;
       if (c.lift < 0) v = Math.max(v, -(.9 + h * .95)); else if (c.lift === 0) v += clamp((2.4 - h) * 1.6, 0, 4); if (h > CEILING - 12) v = Math.min(v, (CEILING - h) * .6); // flare near the ground, hold height over hills, stop at the ceiling
       this.vy = lerp(this.vy, v, damp(c.lift > 0 ? 2.0 : 1.7, dt)); this.pos.y += this.vy * dt; const wasH = this.pos.y - g; if (c.lift === 0 && wasH < 1.4) this.pos.y = Math.max(this.pos.y, lerp(this.pos.y, g + 1.4, damp(5, dt)));
       if (this.pos.y <= g + .03) { if (this.vy <= .1) { this.air = false; this.landed = true; this.thump = Math.min(1, .35 + Math.abs(this.vy) * .25); this.vy = 0; this.audio.thud(this.pos); } this.pos.y = Math.max(this.pos.y, g); }
+      if (low !== null && this.pos.y < low) { if (c.lift < 0 && low - this.pos.y < .5) this.blocked = true; this.pos.y = Math.min(low, this.pos.y + dt * 9); this.vy = Math.max(this.vy, 0); }
       this.h = this.pos.y - g;
     } else { this.pos.y = g; this.h = 0; this.vy = 0; }
     this.vel.set(f.x * this.speed, this.vy, f.z * this.speed);

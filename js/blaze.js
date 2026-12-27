@@ -86,7 +86,7 @@ void main(){ float s=position.x; vec3 p=at(s), T=normalize(at(s+.02)-at(s-.02)),
   flyWaves(dt) {
     for (const w of this.waves) {
       if (!w.m.visible) continue; w.t += dt; const u = w.t / WAVE_LIFE; if (u >= 1) { w.m.visible = false; continue; }
-      w.C.addScaledVector(w.F, WAVE_SPEED * (1 - u * .45) * dt); w.C.y = lerp(w.C.y, heightAt(w.C.x, w.C.z) + w.h, 1 - Math.exp(-dt * 14)); const r = w.r = 1.35 + u * 1.35; w.u.C.value.copy(w.C); w.u.r.value = r; w.u.k.value = u;
+      w.C.addScaledVector(w.F, WAVE_SPEED * (1 + .15 * ((this.level || 1) - 1)) * (1 - u * .45) * dt); w.C.y = lerp(w.C.y, heightAt(w.C.x, w.C.z) + w.h, 1 - Math.exp(-dt * 14)); const r = w.r = (1.35 + u * 1.35) * (1 + .22 * ((this.level || 1) - 1)); w.u.C.value.copy(w.C); w.u.r.value = r; w.u.k.value = u;
       const at = s => w.C.clone().addScaledVector(w.F, (Math.cos(s * 1.2) - .5) * r).addScaledVector(w.S, Math.sin(s * 1.2) * r);
       w.e += dt * 260 * this.q * (1 - u); while (w.e > 1) { w.e--; const s = (R() + R() - 1) * .95, p = at(s); if (R() < .16) this.sparks(p, 1, 2, w.F); else this.add(p.x, p.y, p.z, w.F.x * 4.5, .5 + R(), w.F.z * 4.5, .12, .34 + R() * .34, .24 + R() * .28, .95, 0, 3, 2.5); }
       const head = V().copy(w.C).addScaledVector(w.F, r * .45), side = V(w.F.z, 0, -w.F.x), half = r * .95 * w.wide;

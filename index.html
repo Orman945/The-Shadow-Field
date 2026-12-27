@@ -28,6 +28,9 @@ h1,h2,.banner{font-family:"IM Fell English SC",Georgia,serif;font-weight:400;lin
 #compass{position:absolute;top:16px;left:50%;transform:translateX(-50%);width:min(520px,72vw);height:34px}
 .banner{position:absolute;top:24%;left:0;right:0;text-align:center;font-size:clamp(34px,5vw,64px);opacity:0;transition:opacity .7s}.banner.on{opacity:1}.banner small{display:block;font:18px/1.5 "IM Fell English",Georgia,serif;margin-top:8px}
 #boss{position:absolute;top:62px;left:50%;transform:translateX(-50%);width:min(560px,70vw);text-align:center}#boss b{display:block;font:400 25px/1.2 "IM Fell English SC",Georgia,serif;margin-bottom:6px}#boss .bar{height:11px}#boss .bar i{background:linear-gradient(#e08a34,#8c2f12)}
+#gain{display:inline-block;opacity:0;color:#ffd98a;font-size:20px;margin-right:12px}#gain.up{animation:gain 1.5s ease-out}@keyframes gain{0%{opacity:0;transform:translateY(8px)}15%{opacity:1}70%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}
+#gold{color:#ffd98a}#gold::before{content:'';display:inline-block;width:20px;height:20px;margin-right:9px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a8,#d39a2c 60%,#8a5a12);vertical-align:1px}
+#shop{background:linear-gradient(90deg,rgba(8,7,6,.93),rgba(8,7,6,.80) 44%,transparent 74%)}#wares{display:grid;gap:10px;width:min(620px,100%)}.ware{display:grid;grid-template-columns:1fr auto;gap:6px 20px;align-items:center;padding:14px 0;border-top:1px solid rgba(239,230,210,.25)}.ware h3{font:400 24px/1.15 "IM Fell English SC",Georgia,serif;margin:0}.ware p{font-size:16px;opacity:.9}.ware button{min-width:112px}button:disabled{opacity:.45;cursor:default}#purse{color:#ffd98a;font-size:20px}#note{min-height:1.5em}
 #hint{position:absolute;left:0;right:0;bottom:92px;text-align:center;font-size:18px}
 #aim{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-10px;border:1.5px solid rgba(255,238,205,.9);border-radius:50%;opacity:0;box-shadow:0 0 5px rgba(0,0,0,.7),inset 0 0 4px rgba(0,0,0,.5)}
 #blood{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(110,12,6,.75))}
@@ -46,19 +49,22 @@ h1,h2,.banner{font-family:"IM Fell English SC",Georgia,serif;font-weight:400;lin
   <div id="boss" hidden><b>Bratwrath, the Smoked King</b><div class="bar" role="img" aria-label="The king's strength"><i id="bosshp" style="width:100%"></i></div></div>
   <div class="banner" id="banner" role="status"></div><div id="hint"></div><div id="aim"></div>
   <div id="life"><span id="who">The old knight</span><div class="bar"><i id="hp" style="width:100%"></i></div><div class="bar mana" role="img" aria-label="Mana"><i id="mana" style="width:0"></i></div><span id="mtext"></span></div>
-  <div id="count"><b id="kills">0</b><span id="left"></span></div>
+  <div id="count"><b><span id="gain" aria-hidden="true"></span><span id="gold">0</span></b><span id="left"></span></div>
 </div>
 <section class="panel" id="menu" hidden>
   <svg class="logo" role="img" aria-label="Orman"><use href="#orman"/></svg>
   <h1>The Shadow Field</h1>
-  <p>Beasts made of darkness have come to the grassland. One old knight still carries the dragon sword, and one old dragon still answers his call.</p>
+  <p>Beasts made of darkness have come to the grassland. One old knight still carries the dragon sword, and one old dragon still answers his call. Win gold from the shadows, let the smith make you stronger, and bring down the king in the mountain.</p>
   <button class="main" id="play">Draw the sword</button>
-  <dl class="keys"><dt>W A S D</dt><dd>walk, hold Shift to run</dd><dt>Mouse</dt><dd>look around, wheel to zoom</dd><dt>Left click</dt><dd>swing, click again to chain three blows</dd><dt>Space</dt><dd>dodge through an attack</dd><dt>E</dt><dd>call your dragon, climb on, get off</dd><dt>On his back</dt><dd>Space to rise, C to descend, hold left click for fire</dd><dt>Q</dt><dd>with full mana, become Wealdgrim for a minute</dd><dt>As Wealdgrim</dt><dd>left click to strike, Space to leap and break the ground</dd><dt>M</dt><dd>rise up and view the whole land</dd><dt>Esc</dt><dd>pause</dd></dl>
+  <dl class="keys"><dt>W A S D</dt><dd>walk, hold Shift to run</dd><dt>Mouse</dt><dd>look around, wheel to zoom</dd><dt>Left click</dt><dd>swing, click again to chain three blows</dd><dt>Space</dt><dd>dodge through an attack</dd><dt>E</dt><dd>speak to the smith, call your dragon, climb on, get off</dd><dt>On his back</dt><dd>Space to rise, C to descend, hold left click for fire</dd><dt>Q</dt><dd>with full mana, become Wealdgrim for a minute</dd><dt>As Wealdgrim</dt><dd>left click to strike, Space to leap and break the ground</dd><dt>M</dt><dd>rise up and view the whole land</dd><dt>Esc</dt><dd>pause</dd></dl>
 </section>
 <section class="panel" id="pause" hidden>
   <h2 id="ptitle">Paused</h2><p id="ptext"></p>
-  <div class="row"><button class="main" id="resume">Continue</button><button id="restart">Start again</button></div>
+  <div class="row"><button class="main" id="resume">Continue</button><button id="restart">Start from nothing</button></div>
   <div class="row"><label for="quality">Picture quality</label><select id="quality"><option value="auto">Automatic</option><option value="3">Best</option><option value="2">High</option><option value="1">Medium</option><option value="0">Fast</option></select><button id="sound">Sound: on</button></div>
+</section>
+<section class="panel" id="shop" hidden>
+  <h2>The armory</h2><p id="purse"></p><div id="wares"></div><p id="note" role="status"></p><button class="main" id="leave">Back to the street</button>
 </section>
 <div id="load"><svg class="logo" role="img" aria-label="Orman"><use href="#orman"/></svg><h1>The Shadow Field</h1><div class="bar"><i id="bar"></i></div><div id="msg">Growing the grass</div></div>
 <script type="module" src="./js/main.js"></script>

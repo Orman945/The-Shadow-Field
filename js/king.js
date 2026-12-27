@@ -1,17 +1,18 @@
-// Bratwrath, the Smoked King: the boss after the sixth pack. A sausage in a bun, with a crown, a carving fork and wings of living shadow.
+// Bratwrath, the Smoked King: the boss in the mountain. A sausage in a bun, with a crown, a carving fork and wings of living shadow.
 // He is an entry in the list of beasts like any other, so the sword, the fire wave, the dragon and Wealdgrim find him by themselves; what a blow does to him is decided here.
 import * as THREE from 'three';
 import { shared, heightAt, normalAt, LIMIT } from './world.js';
 import { GAIT, blendGait, footAt } from './knight.js';
 import { Debris } from './rubble.js';
 import { Sauce } from './sauce.js';
+import { keepIn, fromHall, around, HALL } from './layout.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), M4 = () => new THREE.Matrix4(), Y = V(0, 1, 0), X = V(1, 0, 0), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, R = Math.random, $ = i => document.getElementById(i);
 const ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), damp = (r, dt) => 1 - Math.exp(-r * dt);
 
 // ---------- the numbers to play with ----------
 export const NAME = 'Bratwrath', TITLE = 'The Smoked King';
 const HP = 56;                                                              // his strength, in plain blows of the sword
-const DAMAGE = { steel: 1, heavy: 1.8, wave: .5, fire: .34, fist: 2.2, slam: 3 };   // what each weapon takes: the third blow of a chain is the heavy one; fire counts again and again while it burns him
+const DAMAGE = { steel: 1, heavy: 1.8, wave: .5, fire: .34, fist: .55, slam: .8 };   // what each weapon takes: the third blow of a chain is the heavy one; fire counts again and again while it burns him
 const BUN = [.95, .90, .86, .81, .76, .71, .67, .62], ORDER = [4, 0, 2, 6, 3, 5, 7, 1];   // the share of his strength at which each piece of the bun breaks off, and which piece it is
 const TORN = .34;                                                           // at this share his wings give out and he falls; from there on he fights on the ground, burnt black
 const HIT = { thrust: 18, sweep: 15, dive: 26, slam: 22, ketchup: 11, puddle: 4 };        // damage to the knight; Wealdgrim takes less, a rider half
@@ -33,6 +34,7 @@ const POSE = {
   spat: P({ lean: .20, head: -.16, jaw: 1, R: [2.1, 2.1, .1], D: [.35, 1, .2], L: [2.2, 2.0, 0], brow: .9, belly: .2, cheek: .2, lip: .8 }), reload: P({ lean: -.18, head: -.10, jaw: -.15, R: [2.1, 2.4, .3], D: [.3, 1, -.1], L: [2.2, 2.3, .2], belly: .75, cheek: .8, up: .4 }),
   wipe: P({ lean: .06, head: .06, jaw: .25, R: [1.95, 1.95, 1.0], D: [.1, 1, .16], L: [.42, 3.12, 1.12], fist: .75, brow: .1, lip: .3 }), // the back of his hand across his mouth
   proud: P({ lean: -.14, head: -.16, jaw: .7, R: [1.75, 2.05, 1.05], D: [.02, 1, .08], L: [1.05, 2.05, .85], fist: .9, brow: .7, lip: .5, wide: .22, up: .7 }), // fork planted, fist on his hip
+  throne: P({ drop: .80, lean: -.10, head: .10, jaw: .05, R: [1.85, 1.75, .95], D: [.06, 1, .05], L: [1.75, 1.30, .85], fist: .7, brow: .7, wide: .22, step: .30, belly: .1 }),
   hurt: P({ brow: -.8, lean: -.22, head: .24, jaw: .8, R: [2.1, 2.3, .5], D: [.5, 1, .1], L: [2.0, 2.5, 1.0], fist: .2, wide: .2, step: -.25 }),
   fall: P({ brow: -1, lean: .10, head: -.45, jaw: 1, R: [2.3, 3.6, .3], D: [.8, 1, -.1], L: [2.3, 3.7, .3], fist: 0 }),
   kneel: P({ brow: -.6, drop: .78, lean: .40, head: .42, jaw: .35, R: [1.35, 1.9, 1.3], D: [.10, 1, .15], L: [1.1, .75, 1.35], fist: .3, wide: .3, step: .45 }),
@@ -90,13 +92,15 @@ ${n === 'sausage' ? 'float cr=texture2D(uNoise,vO.xy*.55+vO.z*.37).g, c2=texture
   arrive(x, z) {
     this.reset(); this.gone = false; const hero = this.g.k.pos, d = V(x - hero.x, 0, z - hero.z).normalize(), q = hero.clone().addScaledVector(d, 13); if (Math.hypot(q.x, q.z) > LIMIT - 12) q.copy(hero).addScaledVector(d, -13); this.spot = q; this.pos.copy(q).addScaledVector(d, 34); this.h = 26; this.pos.y = heightAt(this.pos.x, this.pos.z) + this.h; this.from = this.pos.clone(); this.vel.set(0, 0, 0); this.yaw = Math.atan2(-d.x, -d.z); this.state = 'form'; this.t = 0; this.cur = POSE.fly; this.root.visible = true; this.g.beasts.list.push(this); this.g.say(NAME, TITLE, 5); this.g.audio.king('come', this.pos); return this;
   }
+  sit(x, z, yaw) { this.reset(); this.gone = false; this.pos.set(x, heightAt(x, z), z); this.vel.set(0, 0, 0); this.yaw = yaw; this.state = 'sit'; this.cur = POSE.throne; this.root.visible = true; }
+  wake() { this.g.beasts.list.push(this); this.go('rise'); this.g.say(NAME, TITLE, 5); this.g.audio.king('come', this.pos); this.g.hud(); }
   leave() { this.gone = true; this.root.visible = false; this.g.k.mired = false; this.reset(); $('boss').hidden = true; }
   go(s) { this.state = s; this.t = 0; }
 
   // ---------- being hit ----------
   struck(dir, how) { // how: steel, wave, fire, fist, slam
-    if (this.dead || this.gone || (this.state === 'form' && this.t < 1)) return; const g = this.g, k = g.k; let d = DAMAGE[how];
-    if (how === 'steel') { if (this.lastBlow === k.attack) return; this.lastBlow = k.attack; if ((k.combo - 1) % 3 === 2) d = DAMAGE.heavy; } else if (how !== 'fist') { if (this.time - (this.since[how] ?? -9) < (how === 'fire' ? .2 : .6)) return; this.since[how] = this.time; } if ((how === 'wave' || how === 'slam') && this.h > 2.4) return;
+    if (this.dead || this.gone || (this.state === 'form' && this.t < 1) || this.state === 'sit' || (this.state === 'rise' && this.t < 2)) return; const g = this.g, k = g.k; let d = DAMAGE[how] * (how === 'steel' || how === 'wave' ? g.realm.power : 1);
+    if (how === 'steel') { if (this.lastBlow === k.attack) return; this.lastBlow = k.attack; if ((k.combo - 1) % 3 === 2) d = DAMAGE.heavy * g.realm.power; } else if (how !== 'fist') { if (this.time - (this.since[how] ?? -9) < (how === 'fire' ? .2 : .6)) return; this.since[how] = this.time; } if ((how === 'wave' || how === 'slam') && this.h > 2.4) return;
     if (this.state === 'stuck') d *= 1.4; const was = this.hp / HP; this.hp = Math.max(0, this.hp - d); const now = this.hp / HP; this.u.uHit.value = how === 'fire' ? .35 : 1; this.flinch = Math.min(1, this.flinch + (how === 'fire' ? .1 : .5)); const at = this.n[this.h > .4 ? 'hips' : 'spine'].getWorldPosition(V()).addScaledVector(dir, -.85); g.fx.embers(at, how === 'fire' ? 4 : 14, dir); if (how !== 'fire') { g.blaze.burst(at, 8, 1.1); g.stop = .055; g.shake = Math.max(g.shake, .3); } if (how === 'fist') g.audio.fist(); else if (how !== 'fire') g.audio.hit(); if (how !== 'fire') g.audio.king('hurt', this.pos);
     while (this.broken < BUN.length && now <= BUN[this.broken]) this.breakBun(ORDER[this.broken++], dir); if (this.hp <= 0) return void this.die(dir);
     if (was > BUN[7] && now <= BUN[7]) this.rage(2); else if (was > TORN && now <= TORN) this.rage(3);
@@ -109,9 +113,9 @@ ${n === 'sausage' ? 'float cr=texture2D(uNoise,vO.xy*.55+vO.z*.37).g, c2=texture
   rage(stage) {
     this.stage = stage; this.act = null; this.cool = 1; if (stage === 2) { this.go('roar'); this.call(['wolf', 'wolf']); } else { this.torn = true; this.go('fall'); this.fallV = 0; this.g.audio.king('roar', this.pos); this.say2 = false; }
   }
-  call(kinds) { const g = this.g; kinds.forEach((kind, i) => { const a = this.yaw + (i % 2 ? 1 : -1) * (1.2 + i * .4), x = this.pos.x + Math.sin(a) * 6, z = this.pos.z + Math.cos(a) * 6; g.audio.form(g.beasts.spawn(kind, x, z).pos); }); g.hud(); }
+  call(kinds) { const g = this.g; kinds.forEach((kind, i) => { const a = this.yaw + (i % 2 ? 1 : -1) * (1.2 + i * .4), x = this.pos.x + Math.sin(a) * 6, z = this.pos.z + Math.cos(a) * 6, p = keepIn(V(x, 0, z), HALL - 3); g.audio.form(g.beasts.spawn(kind, p.x, p.z).pos); }); g.hud(); }
   die(dir) {
-    const g = this.g; this.dead = true; this.act = null; this.go('die'); this.vel.set(0, 0, 0); g.kills++; g.giant.gain(); g.slow = 1.1; g.shake = .8; for (const b of [...g.beasts.list]) if (!b.king && !b.dead) g.beasts.kill(b, dir); g.queue = []; g.cleared = true; g.gap = 9; g.hud(); g.audio.king('end', this.pos); g.say(`${NAME} has fallen`, '', 5); $('boss').hidden = true; // his beasts go with him
+    const g = this.g; this.dead = true; this.act = null; this.go('die'); this.vel.set(0, 0, 0); g.kills++; g.giant.gain(); g.slow = 1.1; g.shake = .8; for (const b of [...g.beasts.list]) if (!b.king && !b.dead) g.beasts.kill(b, dir); g.queue = []; g.realm.kingDown(); g.gap = 9; g.hud(); g.audio.king('end', this.pos); g.say(`${NAME} has fallen`, '', 5); $('boss').hidden = true; // his beasts go with him
   }
 
   // ---------- what he does ----------
@@ -139,7 +143,10 @@ ${n === 'sausage' ? 'float cr=texture2D(uNoise,vO.xy*.55+vO.z*.37).g, c2=texture
   // ---------- every frame, from the list of beasts; false when he is gone for good ----------
   update(dt, hero) {
     const g = this.g, was = this.t; this.t += dt; this.time += dt; const t = this.t, high = (hero.high || 0) > 2.6, to = V(hero.pos.x - this.pos.x, 0, hero.pos.z - this.pos.z), dist = Math.max(.05, to.length()), mad = this.stage > 1 ? 1.25 : 1; to.divideScalar(dist); let want = V(), face = Math.atan2(to.x, to.z), wantH = high ? clamp(hero.pos.y - heightAt(this.pos.x, this.pos.z) - 1.5, 1, 45) : .72 + Math.sin(this.time * 1.5) * .16, pose = null, rate = 3, turn = 3.2, up = 2.4, sharp = 6;
-    if (this.state === 'form') { // he comes down out of the sky
+    if (this.state === 'sit') { pose = POSE.throne; sharp = 3; face = this.yaw; this.move(dt, want, 0, 0, 3); }
+    else if (this.state === 'rise') { // off his throne: he stands, opens his wings and roars
+      pose = t < .9 ? POSE.proud : POSE.roar; sharp = 4.5; turn = t < .6 ? .2 : 3; if (was < 1.2 && t >= 1.2) { g.audio.king('roar', this.pos); g.quake = .9; shared.uShock.value.set(this.pos.x, this.pos.z, 0, .6); g.fx.dust(this.pos.clone(), 26, 6, .9, .4); } if (t > 2.9) { this.go('hover'); this.cool = .7; $('boss').hidden = false; } this.move(dt, want, 0, t > 2 ? 1 : 0, 3, false, 3); }
+    else if (this.state === 'form') { // he comes down out of the sky
       const u = clamp(t / 3.4, 0, 1), e = 1 - (1 - u) ** 2.2; this.pos.lerpVectors(this.from, this.spot, e); this.h = lerp(26, .8, ease(u * 1.05)); pose = u < .72 ? POSE.fly : POSE.roar; turn = 9; if (was < 2.7 && t >= 2.7) { g.audio.king('roar', this.pos); g.quake = .9; const c = this.pos.clone(); g.fx.dust(c.setY(heightAt(c.x, c.z)), 34, 7, .9, .4); shared.uShock.value.set(this.pos.x, this.pos.z, 0, .8); } if (t > 4.3) { this.go('hover'); this.cool = .8; $('boss').hidden = false; g.say('', '', .01); } this.move(dt, want, 0, this.h, 9, true);
     } else if (this.state === 'die') { if (this.dying(dt, was, hero)) return false; pose = this.pose0; this.move(dt, want, 6, 0, 3); }
     else if (this.state === 'fall') { // the wings give out
@@ -168,7 +175,7 @@ ${n === 'sausage' ? 'float cr=texture2D(uNoise,vO.xy*.55+vO.z*.37).g, c2=texture
   done(cool) { this.act = null; this.cool = cool * (.8 + R() * .5); this.go('hover'); }
   frame(m, a, t) { const ks = m.keys, end = ks[ks.length - 1], rest = this.torn ? POSE.walk : POSE.idle; let i = 0; while (i < ks.length && ks[i].t < t) i++; if (i === ks.length) return mix(end.pose, rest, ease((t - end.t - .08) / (m.dur - end.t - .1))); const p0 = i ? ks[i - 1].pose : a.from, t0 = i ? ks[i - 1].t : 0, u = (t - t0) / (ks[i].t - t0); return mix(p0, ks[i].pose, i === 1 ? u * u * (2 - u) : ease(u)); }
   move(dt, dir, speed, wantH, rate, fixed = false, climb = 2.6) { // along the ground, and up or down
-    const v = dir.clone(); if (v.lengthSq() > 1) v.normalize(); this.vel.lerp(v.multiplyScalar(speed), damp(rate, dt)); if (!fixed) { this.pos.addScaledVector(this.vel, dt); if (this.torn) wantH = 0; this.h = Math.max(0, lerp(this.h, wantH, damp(climb, dt))); } this.g.world.collide(this.pos, this.h > 6 ? -9 : .9); this.pos.y = heightAt(this.pos.x, this.pos.z) + this.h;
+    const v = dir.clone(); if (v.lengthSq() > 1) v.normalize(); if (!fixed && this.h < 6) around(this.pos, v, .9); this.vel.lerp(v.multiplyScalar(speed), damp(rate, dt)); if (!fixed) { this.pos.addScaledVector(this.vel, dt); if (this.torn) wantH = 0; this.h = Math.max(0, lerp(this.h, wantH, damp(climb, dt))); } this.g.world.collide(this.pos, this.h > 6 ? -9 : .9); if (fromHall(this.pos) < 60) keepIn(this.pos, HALL - 2); this.pos.y = heightAt(this.pos.x, this.pos.z) + this.h;
   }
   dying(dt, was, hero) { // to his knees, the crown rolls off, and the fire inside him eats him up
     const t = this.t, g = this.g; this.pose0 = t < .5 ? POSE.hurt : POSE.kneel; if (was < 1.5 && t >= 1.5) { this.home('gems'); const c = this.rigid.crown, s = V(Math.sin(this.yaw), 0, Math.cos(this.yaw)); c.attach(this.rigid.gems); this.throwOff(c, s.multiplyScalar(2.6).add(V(.6, 2.2, 0)), .34, 1e9); this.g.audio.king('crown', this.pos); }
@@ -190,7 +197,7 @@ ${n === 'sausage' ? 'float cr=texture2D(uNoise,vO.xy*.55+vO.z*.37).g, c2=texture
     // follow-through: the hips lead, the chest comes after them and the head last; soft flesh swings on springs
     const go = (n, to, r) => this[n] = lerp(this[n] ?? to, to, damp(r, dt)), tw1 = go('tw1', c.tw, 34), tw2 = go('tw2', c.tw, 15), tw3 = go('tw3', c.tw, 9), ln1 = go('ln1', c.lean, 30), ln2 = go('ln2', c.lean, 14), ln3 = go('ln3', c.lean, 9), brow = go('browA', c.brow + this.flinch * -.9, 11), lip = go('lipA', c.lip, 13), belly = go('bellyA', c.belly, 10), cheek = go('cheekA', c.cheek, 14); this.kick = (this.kick || 0) * Math.exp(-dt * 7);
     const spring = (n, target, stiff, loss) => { const q = this.sp[n] ??= { x: target, v: 0 }; for (let i = 0; i < 2; i++) { const h = Math.min(dt, .05) / 2; q.v += ((target - q.x) * stiff - q.v * loss) * h; q.x += q.v * h; } return q.x; }, vy = this.vh ?? 0, ay = clamp((vy - (this.vy0 ?? vy)) / Math.max(dt, .004), -40, 40), tv = clamp((tw2 - (this.tw0 ?? tw2)) / Math.max(dt, .004), -9, 9); this.vy0 = vy; this.tw0 = tw2; const wob = clamp(spring('bellyY', clamp(-ay * .006 - this.flinch * .05 + this.kick * .06, -.12, .12), 190, 7), -.14, .14), roll = clamp(spring('bellyX', clamp(-tv * .022 - this.turn * .02, -.12, .12), 150, 6), -.15, .15), jelly = spring('cheek', this.kick * .25 + clamp(tv * .03, -.2, .2), 260, 9), drag = spring('cloth', clamp(-this.lag.x * 1.8 - vy * .05, -.7, .7), 60, 5), side = spring('clothZ', clamp(this.lag.z * 1.5 + tv * .05, -.5, .5), 60, 5);
-    { const h = this.g.k, hd = this.pos.y + 3.6, dx = h.pos.x - this.pos.x, dz = h.pos.z - this.pos.z, on = this.dead || this.state === 'fall' ? 0 : 1; go('eyeY', on * clamp(wrap(Math.atan2(dx, dz) - this.yaw), -.62, .62), 7); go('eyeP', on * clamp(Math.atan2(hd - h.pos.y - 1.4, Math.hypot(dx, dz)), -.45, .42), 7); }
+    { const h = this.g.k, hd = this.pos.y + 3.6, dx = h.pos.x - this.pos.x, dz = h.pos.z - this.pos.z, on = this.dead || this.state === 'fall' || (this.state === 'sit' && Math.hypot(dx, dz) > 60) ? 0 : 1; go('eyeY', on * clamp(wrap(Math.atan2(dx, dz) - this.yaw), -.62, .62), 7); go('eyeP', on * clamp(Math.atan2(hd - h.pos.y - 1.4, Math.hypot(dx, dz)), -.45, .42), 7); }
     // wings: a slow hard beat, the outer joints a little behind
     const load = this.torn ? 0 : 1 - G * .85, rise = clamp((this.vh ?? 0) * .3, 0, 1); this.vh = lerp(this.vh ?? 0, (this.h - (this.wh ?? this.h)) / Math.max(dt, .001), damp(8, dt)); this.wh = this.h; const freq = (.95 + rise * .9 + sp * .03) * (this.state === 'dive' && this.t > 1.4 ? .2 : 1), pb = this.beat; this.beat += dt * freq * load; if (load > .4 && Math.floor(this.beat) > Math.floor(pb)) { g.audio.flap(1.1, this.pos); if (this.h < 4) { const p = this.pos.clone(); p.y = heightAt(p.x, p.z); g.fx.dust(p, 5, 4.2, .5, .22); } }
     const ph = this.beat * Math.PI * 2, amp = (.42 + rise * .18) * load, tuck = this.state === 'dive' && this.t > 1.4 ? 1 : 0; this.tuck = lerp(this.tuck || 0, tuck, damp(8, dt)); const F = Math.max(G * (this.torn ? 1 : .8), this.tuck * .7); this.fold = lerp(this.fold || 0, F, damp(5, dt)); const f = this.fold, held = this.torn ? 0 : (this.upA = lerp(this.upA ?? 0, c.up, damp(6, dt))) * (1 - this.tuck), beat = Math.cos(ph), late = Math.cos(ph - .8), later = Math.cos(ph - 1.5);

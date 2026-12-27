@@ -147,7 +147,7 @@ export class Wealdgrim {
     for (let i = 0; i < (small ? 16 : 46); i++) { const a = Math.random() * 6.28, r = .3 + Math.random() * 1.5 * S, p = V(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r); p.y = heightAt(p.x, p.z) + .1; this.clods.throw(p, V(Math.cos(a) * (1.2 + Math.random() * 4.5) * S, (2.2 + Math.random() * 5.5) * S, Math.sin(a) * (1.2 + Math.random() * 4.5) * S), .35 + Math.random() ** 2 * 1.35, 60); }
     const R = small ? 3.4 : LEAP.kill; for (const b of [...g.beasts.list]) { if (b.dead) continue; const d = V(b.pos.x - c.x, 0, b.pos.z - c.z), L = d.length() || .1; if (L < R) g.banish(b, d.divideScalar(L), false, 'slam'); } g.slow = 0; this.shove(small ? 6 : LEAP.shove, small ? 7 : 11);
   }
-  bitten(b) { const g = this.g; if (this.state !== 'free' || this.h > .5) return; g.hp = Math.max(0, g.hp - b.k.dmg * TOUGH); g.calm = 0; g.shake = Math.max(g.shake, .25); g.blood = .45; this.flinch = .3; g.audio.hurt(); g.hud(); if (g.hp <= 0) { g.hp = 12; g.hud(); this.say('Wealdgrim gives way.', 3); this.back(); } }
+  bitten(b) { const g = this.g; if (this.state !== 'free' || this.h > .5) return; g.hp = Math.max(0, g.hp - b.k.dmg * TOUGH * g.realm.taken); g.calm = 0; g.shake = Math.max(g.shake, .25); g.blood = .45; this.flinch = .3; g.audio.hurt(); g.hud(); if (g.hp <= 0) { g.hp = 12; g.hud(); this.say('Wealdgrim gives way.', 3); this.back(); } }
 
   // ---------- movement: called by the game before he is moved ----------
   move(dt, run, live) {

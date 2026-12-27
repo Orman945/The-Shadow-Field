@@ -14,7 +14,7 @@ export class Riding {
   key() { // E: climb on, get off, or call him over
     const g = this.g, k = g.k, d = this.d; if (g.airOn || k.dead) return; const G = g.giant; if (G.on && (G.state !== 'free' || G.act)) return; // not in the middle of the change or a blow
     if (this.r) { if (this.r.u < 1 || this.r.dir < 0) return; if (d.air || d.launch > 0) { this.say('Hold C to come down first.', 2.5); return; } this.off(); return; }
-    if (G.near) { G.take(); return; } if (this.distance() < 4.8 && d.grounded && d.speed < 2.5) { this.up(); return; } d.call(k.pos); d.roar = .9; g.audio.roar(d.pos); this.say('He heard you.', 2.5);
+    if (G.near) { G.take(); return; } if (this.distance() < 4.8 && d.grounded && d.speed < 2.5) { this.up(); return; } this.say('He heard you.', 2.5); d.call(g.realm.perch(true)); d.roar = .9; g.audio.roar(d.pos);
   }
   say(t, s) { this.g.hint = s; document.getElementById('hint').textContent = t; }
   up() { const k = this.g.k, d = this.d, B = this.g.giant.on ? this.g.giant : k; k.attack = null; k.queue = false; k.dodge = 0; k.planted = 0; d.goal = null; d.ridden = true; Object.assign(d.ctl, { speed: 0, lift: 0, fire: false, aim: null, yaw: d.yaw }); this.r = k.ride = { u: 0, dir: 1, p0: B.root.position.clone(), q0: B.root.quaternion.clone(), f0L: B.n.footL.getWorldPosition(V()), f0R: B.n.footR.getWorldPosition(V()), seat: V(), q: new THREE.Quaternion(), footL: V(), footR: V(), horn: V(), lean: V() }; this.g.audio.saddle(); this.say('Space to rise, C to descend. Hold left click to breathe fire. E to get off.', 9); }
@@ -36,8 +36,8 @@ export class Riding {
   // moves the dragon, and the knight with him; runs every frame
   update(dt, on, held) {
     const g = this.g, k = g.k, d = this.d, r = this.r; d.look = !r && !k.dead && this.distance() < 24 ? k.pos.clone().add(V(0, 1.5, 0)) : null;
-    if (r) { if (r.dir > 0 && r.u >= 1 && on) this.steer(g.keys, held); else { d.ctl.speed = 0; d.ctl.lift = 0; d.ctl.yaw = d.yaw; } } else if (d.goal) d.goal = k.pos.clone();
-    d.move(dt, g.world); if (d.step) g.audio.paw(d.pos, d.run); if (d.landed) g.shake = Math.max(g.shake, r ? .3 : .12);
+    if (r) { if (r.dir > 0 && r.u >= 1 && on) this.steer(g.keys, held); else { d.ctl.speed = 0; d.ctl.lift = 0; d.ctl.yaw = d.yaw; } } else if (d.goal) d.goal = g.realm.perch();
+    d.move(dt, g.world); if (r && d.blocked && !(g.hint > 0)) this.say(g.keys.has('KeyC') ? 'He can only land in the round courtyard.' : 'He will not go in there. Rise above it.', 2); if (d.step) g.audio.paw(d.pos, d.run); if (d.landed) g.shake = Math.max(g.shake, r ? .3 : .12);
     if (r) {
       r.u = clamp(r.u + r.dir * dt / (r.dir > 0 ? 1.05 : .85), 0, 1); d.onBack(SEAT, r.seat); d.onBack(STIRRUP, r.footL); d.onBack(V(-STIRRUP.x, STIRRUP.y, STIRRUP.z), r.footR); d.onBack(HORN, r.horn); r.q.copy(d.backQ);
       const ax = clamp((d.speed - (this.ls ?? d.speed)) / Math.max(dt, .001) * .018, -.1, .1), lx = clamp(.02 + d.speed * .009 + ax + d.pitch * -.35, -.22, .42), kz = 1 - Math.exp(-dt * 4); this.ls = d.speed; r.lean.x = lerp(r.lean.x, lx, kz); r.lean.z = lerp(r.lean.z, -d.roll * .35, kz);
@@ -53,5 +53,5 @@ export class Riding {
       if (b.dead || (b.state === 'form' && b.t < .6)) continue; const p = b.pos.clone().add(V(0, b.k.mid ?? .6 * b.k.size, 0)).sub(m), a = p.dot(f), lat = p.addScaledVector(f, -a).length(), pool = this.fl.hot > .3 && b.pos.distanceTo(this.fl.land) < 2.7; if ((a > 0 && a < RANGE && lat < 1.0 + a * .10 + (b.k.fat ?? 0)) || pool) { b.burn = (b.burn || 0) + dt; if (b.burn > .12 + Math.max(0, a) / 32) { b.burn = 0; this.fl.burst(b.pos, 26, 1.2 * b.k.size); this.g.banish(b, f, false, 'fire'); } } else b.burn = Math.max(0, (b.burn || 0) - dt);
     }
   }
-  prompt(on) { if (!on || this.g.hint > 0) return; const near = !this.r && !this.g.k.dead && this.distance() < 4.8 && this.d.grounded && !this.g.k.attack && (!this.g.giant.on || (this.g.giant.state === 'free' && !this.g.giant.act)), t = this.g.giant.near ? 'Press E to take your sword.' : near ? 'Press E to climb onto your dragon.' : this.g.giant.ready ? 'Your mana is full. Press Q to become Wealdgrim.' : ''; if (t !== this.tip) { this.tip = t; document.getElementById('hint').textContent = t; } }
+  prompt(on) { if (!on || this.g.hint > 0) return; const near = !this.r && !this.g.k.dead && this.distance() < 4.8 && this.d.grounded && !this.g.k.attack && (!this.g.giant.on || (this.g.giant.state === 'free' && !this.g.giant.act)), t = this.g.giant.near ? 'Press E to take your sword.' : near ? 'Press E to climb onto your dragon.' : this.g.giant.ready && this.g.realm.zone !== 'castle' ? 'Your mana is full. Press Q to become Wealdgrim.' : ''; if (t !== this.tip) { this.tip = t; document.getElementById('hint').textContent = t; } }
 }
