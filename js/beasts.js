@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { shared, heightAt, normalAt } from './world.js';
+import { Ways } from './ways.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 export const KINDS = {
   wolf: { name: 'Shadow wolf', walk: 1.7, run: 7.4, stride: 1.9, leg: .55, dmg: 9, wind: .42, lunge: 8.5, reach: 1.15, orbit: 6.5, rest: 1.5, size: 1, hits: [['head', .30], ['chest', .42], ['root', .38]] },
@@ -29,7 +30,7 @@ outgoingLight=vec3(.0035,.0035,.006)+vec3(.046,.050,.068)*pow(rim,2.)*n*2.; if(u
   m.customProgramCacheKey = () => 'shadowbeast'; return m;
 }
 export class Beasts {
-  constructor(scene, models, fx, audio) { this.scene = scene; this.models = models; this.fx = fx; this.audio = audio; this.list = []; this.pool = {}; }
+  constructor(scene, models, fx, audio) { this.scene = scene; this.models = models; this.fx = fx; this.audio = audio; this.list = []; this.pool = {}; this.ways = new Ways(); }
   spawn(kind, x, z) {
     if (kind === 'king') return this.king.arrive(x, z);
     const k = KINDS[kind]; let b = (this.pool[kind] ??= []).pop();
@@ -57,11 +58,11 @@ export class Beasts {
   update(dt, hero, onBite) {
     let busy = this.list.filter(b => !b.dead && ['charge', 'wind', 'lunge'].includes(b.state)).length; const limit = 1 + (this.list.length > 2) + (this.list.length > 5);
     for (let i = this.list.length - 1; i >= 0; i--) {
-      const b = this.list[i], k = b.k; if (b.king) { if (!b.update(dt, hero)) this.list.splice(i, 1); continue; } b.t += dt; const to = V(hero.pos.x - b.pos.x, 0, hero.pos.z - b.pos.z), far0 = to.length() || 1e-3, G = hero.girth || 0, high = (hero.high || 0) > 2.6, dist = Math.max(.05, far0 - G); to.divideScalar(far0); const want = V(); let face = Math.atan2(to.x, to.z), speed = 0; b.crouchT = 0; b.rearT = 0; b.jawT = 0; b.headT = 0;
+      const b = this.list[i], k = b.k; if (b.king) { if (!b.update(dt, hero)) this.list.splice(i, 1); continue; } b.t += dt; const to = V(hero.pos.x - b.pos.x, 0, hero.pos.z - b.pos.z), far0 = to.length() || 1e-3, G = hero.girth || 0, high = (hero.high || 0) > 2.6, dist = Math.max(.05, far0 - G); to.divideScalar(far0); const detour = !b.dead && (b.state === 'stalk' || b.state === 'charge') && this.ways.guide(b, hero.pos, to, dt); const want = V(); let face = Math.atan2(to.x, to.z), speed = 0; b.crouchT = 0; b.rearT = 0; b.jawT = 0; b.headT = 0;
       if (b.state === 'form') { b.u.uDis.value = Math.max(0, 1 - b.t / 1.3); if (b.t > 1.3) this.go(b, 'stalk'); }
       else if (b.state === 'stalk') {
-        b.cool -= dt; const tan = V(-to.z, 0, to.x).multiplyScalar(b.side); const far = clamp((dist - b.orbit) / 3, -1, 1); want.copy(tan).multiplyScalar(1 - Math.abs(far) * .8).addScaledVector(to, far).normalize(); speed = dist > b.orbit + 6 ? k.run * .9 : k.walk * (far < -.4 ? 1.8 : 1); face = Math.atan2(want.x, want.z); if (dist < b.orbit + 3) b.headT = .6;
-        if (Math.random() < dt * .12) b.side *= -1; if (b.cool <= 0 && busy < limit && dist < 26 && !hero.dead && !high) { this.go(b, 'charge'); busy++; if (Math.random() < .7) this.audio.growl(b); }
+        b.cool -= dt; const tan = V(-to.z, 0, to.x).multiplyScalar(b.side); const far = clamp((dist - b.orbit) / 3, -1, 1); want.copy(tan).multiplyScalar(1 - Math.abs(far) * .8).addScaledVector(to, far).normalize(); if (detour) want.copy(to); speed = detour || dist > b.orbit + 6 ? k.run * .9 : k.walk * (far < -.4 ? 1.8 : 1); face = Math.atan2(want.x, want.z); if (dist < b.orbit + 3) b.headT = .6;
+        if (Math.random() < dt * .12) b.side *= -1; if (b.cool <= 0 && busy < limit && dist < 26 && !detour && !hero.dead && !high) { this.go(b, 'charge'); busy++; if (Math.random() < .7) this.audio.growl(b); }
       } else if (b.state === 'charge') { want.copy(to); speed = k.run; if (dist < k.reach + k.wind * 2.2 + 1.0) this.go(b, 'wind'); if (b.t > 7 || hero.dead || high) this.go(b, 'stalk'); }
       else if (b.state === 'wind') { want.copy(to); speed = b.t < .12 ? k.run * .3 : 0; b.crouchT = 1; b.jawT = 1; if (b.kind === 'bear') b.rearT = 1; if (b.t > k.wind) { b.dir = to.clone(); b.bit = false; this.go(b, 'lunge'); this.audio.bite(b); } }
       else if (b.state === 'lunge') {

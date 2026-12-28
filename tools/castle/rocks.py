@@ -45,11 +45,11 @@ def mountain(step=.5):
     lo = np.array([-61., -2.5, -61.]); X, Y, Z = grid(lo, (61, 56, 63), step); g = np.random.default_rng(3); r = np.hypot(X, Z)
     H, t = peak(Z[:, 0], X[:, 0]); H, t = H[:, None], t[:, None]; g2 = np.random.default_rng(12); C = g2.uniform(-60, 60, (330, 2)); q = np.stack([X[:, 0].ravel(), Z[:, 0].ravel()], 1); _, i = cKDTree(C).query(q); T = g2.normal(0, .42, (330, 2)); off = g2.uniform(-1, 1, 330) ** 3 * 5.5
     crag = (((q - C[i]) * T[i]).sum(1) + off[i]).reshape(H[:, 0].shape)[:, None]; crag = np.clip(crag, -5, 7.5) * sm(.02, .34, t) - 9 * sm(.72, 1, t) * (.55 + .45 * np.sin(np.arctan2(X, Z)[:, :1] * 5 + 1))
-    out = (H + crag - Y) * .62
+    out = (H + crag - 7 * sm(FOOT - 1, FOOT + 7, r) - Y) * .62
     top = 24.5 * (1 - (np.abs(X) / 17.5) ** 2.4); face = 52 + 3.6 * np.exp(-((Y - 16.5) / 4.2) ** 2) - .012 * np.maximum(0, np.abs(X) - 6) ** 2 - np.maximum(0, Y - 19) * .9; brow = np.minimum(np.minimum((top - Y) * .6, face - Z), Z - 18); out = smax(out, brow, 2.2)
     out = pushed(out, X, Y, Z, 5, (1.35, lambda P: np.clip(broken(P, 8.5, 21, .38), -3, 3)), (.55, lambda P: np.clip(broken(P, 3.2, 22, .45), -1.3, 1.3)), (.22, lambda P: soft(P, 1.1, 23)))
     for k in range(20):  # fallen blocks at the foot
-        a = g.uniform(.24, 6.04); d = FOOT + g.uniform(-1, 4.5); s = g.uniform(.9, 2.6); D = np.stack([X - np.sin(a) * d, (Y - s * .25) * 1.2, Z - np.cos(a) * d], -1); M = np.linalg.qr(g.normal(size=(3, 3)))[0]; b = np.abs(D @ M.astype('f4')); out = np.maximum(out, s * .8 - np.maximum(b.max(-1), b.sum(-1) * .62))
+        a = g.uniform(.24, 6.04); d = FOOT + g.uniform(-2, 2.5); s = g.uniform(.9, 2.6); D = np.stack([X - np.sin(a) * d, (Y - s * .25) * 1.2, Z - np.cos(a) * d], -1); M = np.linalg.qr(g.normal(size=(3, 3)))[0]; b = np.abs(D @ M.astype('f4')); out = np.maximum(out, s * .8 - np.maximum(b.max(-1), b.sum(-1) * .62))
     # what is hollow
     k = r / (HALL + 1.0); hall = np.minimum((1 - k ** 4 - (np.maximum(Y, 0) / 25) ** 2) * 9, Y + .5); way = np.minimum((1 - (X / 6.6) ** 2 - (np.maximum(Y, 0) / 12.4) ** 2) * 4.2, np.minimum(Z - 18, Y + .5)); shaft = np.minimum(4.0 + np.maximum(0, Y - 34) * .12 + .5 * np.sin(np.arctan2(X, Z) * 3) - r, Y - 15)
     k2 = r / (HALL + 4.6); out = np.maximum(out, np.minimum((1 - k2 ** 4 - (np.maximum(Y, 0) / 28.8) ** 2) * 9, Y + 2)); air = np.maximum(smax(hall, way, .8), shaft); air = pushed(air, X, Y, Z, 4, (1, lambda P: np.clip(broken(P, 5.5, 31), -.15, 1.9)), (.6, lambda P: np.clip(broken(P, 2.2, 32), -.3, 1.0)), (.10, lambda P: soft(P, .9, 33)))
@@ -84,4 +84,8 @@ def island(step=.4):
     return mesh(F, lo, step, 30000, lambda v: np.c_[np.ones(len(v)), sm(-4.2, -6.4, v[:, 1]), np.ones(len(v))])
 
 if __name__ == '__main__':
-    for k in sys.argv[1:] or ['mountain', 'island']: glb.write(f'{OUT}/{k}.glb', {k: globals()[k]()}); print(k, os.path.getsize(f'{OUT}/{k}.glb') // 1024, 'KB')
+    for k in sys.argv[1:] or ['mountain', 'island']:
+        glb.write(f'{OUT}/{k}.glb', {k: globals()[k]()}); print(k, os.path.getsize(f'{OUT}/{k}.glb') // 1024, 'KB')
+        if k == 'mountain': # how far the rock reaches at knee height, every 6 degrees: goes into EDGE in js/layout.js
+            j, acc = glb.read(f'{OUT}/{k}.glb'); N = j['nodes'][0]; p = j['meshes'][0]['primitives'][0]; v = acc(p['attributes']['POSITION']).astype(float) * N['scale'][0] + np.array(N['translation']); f = acc(p['indices']).reshape(-1, 3).astype(int); g = np.random.default_rng(0); i = np.repeat(np.arange(len(f)), 6); q = np.r_[v, (v[f[i]] * g.dirichlet([1, 1, 1], len(i))[:, :, None]).sum(1)]
+            r, a = np.hypot(q[:, 0], q[:, 2]), np.degrees(np.arctan2(q[:, 0], q[:, 2])) % 360; m = (q[:, 1] > .5) & (q[:, 1] < 2.4); print([round(float(max([0, *r[m & (np.abs((a - i * 6 + 180) % 360 - 180) < 3.4)]])), 1) for i in range(60)])

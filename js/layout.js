@@ -26,11 +26,12 @@ add(castleStops, [BRIDGE[1], -BRIDGE[2] - .3], [51, -BRIDGE[2] - .3], [51, -GATE
 add(castleStops, [-6.4, STREET + .3], [FORGE.s0, STREET + .3], [FORGE.s0, FORGE.l1], [FORGE.s1, FORGE.l1], [FORGE.s1, STREET + .3], [39.6, STREET + .3], [39.6, GATE + .4], [51, GATE + .4], [51, BRIDGE[2] + .3], [BRIDGE[1], BRIDGE[2] + .3]);
 { const a0 = Math.asin((STREET + .3) / COURT.r), n = 20, P = []; for (let i = 0; i <= n; i++) { const a = lerp(a0, 2 * Math.PI - a0, i / n); P.push([COURT.s + Math.cos(a) * COURT.r, Math.sin(a) * COURT.r]); } add(castleStops, ...P); }
 castleStops.push([31, 9.6, 31, 10.4, .6], [34.4, 8.3, 34.4, 8.5, .45]); // the hearth and the anvil
-for (const [s, l, r, kind] of PROPS) castleStops.push(kind === 'cart' ? [s - .8, l, s + 1.6, l, r] : [s - .15, l, s + .15, l, r]);
+for (const [s, l, r, kind] of PROPS) castleStops.unshift(kind === 'cart' ? [s - .8, l, s + 1.6, l, r] : [s - .15, l, s + .15, l, r]);
 for (const e of [-1, 1]) castleStops.push([BRIDGE[1] + 1.6, e * 8, BRIDGE[1] + 1.8, e * 8, 1.5]); // the two stone dragons
 const footAt = a => FOOT * (1 + .05 * Math.sin(a * 3 + 1) + .035 * Math.sin(a * 7 + 2) + .02 * Math.sin(a * 13)), hillStops = [];
-{ const n = 40; let last = null; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, r = footAt(a) - 1.6, p = [Math.cos(a) * r, Math.sin(a) * r]; if (last && !(Math.abs((p[1] + last[1]) / 2) < TUNNEL + 3 && p[0] > 0)) add(hillStops, last, p); last = p; } }
-{ const m = Math.sqrt(HALL ** 2 - TUNNEL ** 2), a0 = Math.asin(TUNNEL / HALL), n = 26, P = []; for (let i = 0; i <= n; i++) { const a = lerp(a0, 2 * Math.PI - a0, i / n); P.push([Math.cos(a) * HALL, Math.sin(a) * HALL]); } add(hillStops, ...P); add(hillStops, [m, TUNNEL], [50, TUNNEL + .4], [50.5, 11]); add(hillStops, [m, -TUNNEL], [50, -TUNNEL - .4], [50.5, -11]); }
+const EDGE = [0, 53.1, 54, 57.1, 56.8, 56.9, 55.5, 54.1, 56.5, 53.6, 53, 50.5, 50.9, 47.3, 53.2, 55.8, 56.8, 53.4, 56.5, 56.7, 55.3, 55.3, 51.8, 57.3, 56.3, 55.7, 54.6, 53.4, 49.8, 48.5, 47.5, 52.2, 56.1, 56.8, 55, 54.1, 57.1, 57.1, 54.9, 54.9, 52.2, 56.6, 55.6, 56, 55.8, 55.5, 55.5, 56.2, 56.2, 55.6, 53.9, 49.6, 50.4, 52.3, 52.3, 55.1, 55.1, 56.5, 55.7, 55.6]; // how far the rock reaches, every 6 degrees from the mouth: printed by tools/castle/rocks.py
+add(hillStops, [50, TUNNEL + .4], ...EDGE.map((r, i) => [Math.cos(i * 6 * D) * (r - .5), Math.sin(i * 6 * D) * (r - .5)]).slice(2, -1), [50, -TUNNEL - .4]);
+{ const m = Math.sqrt(HALL ** 2 - TUNNEL ** 2), a0 = Math.asin(TUNNEL / HALL), n = 26, P = []; for (let i = 0; i <= n; i++) { const a = lerp(a0, 2 * Math.PI - a0, i / n); P.push([Math.cos(a) * HALL, Math.sin(a) * HALL]); } add(hillStops, ...P); add(hillStops, [m, TUNNEL], [50, TUNNEL + .4]); add(hillStops, [m, -TUNNEL], [50, -TUNNEL - .4]); }
 const push = (list, q, rad) => { let hit = false; for (const [a, b, c, d, r] of list) { const x = c - a, y = d - b, u = Math.min(1, Math.max(0, ((q[0] - a) * x + (q[1] - b) * y) / (x * x + y * y || 1))), ex = q[0] - a - x * u, ey = q[1] - b - y * u, m = r + rad, L = ex * ex + ey * ey; if (L < m * m && L > 1e-9) { const k = m / Math.sqrt(L); q[0] = a + x * u + ex * k; q[1] = b + y * u + ey * k; hit = true; } } return hit; };
 
 const posts = PILLARS.map(([s, l, r]) => [s, l, s, l, r]);
@@ -79,7 +80,7 @@ export function peak(s, l) {
 // Lowest height the dragon may have here; null where he is free to land
 export function ceiling(x, z) {
   if (near(CASTLE, x, z, 200)) { const [d, s, l] = lakeAt(x, z); if (Math.hypot(s - COURT.s, l - COURT.l) < COURT.r - 2.6) return null; const di = Math.hypot(s, l); if (di < 51) { for (const [a, b, c, e, h] of [...KEEPS, ...GATES]) if (s > a - 4 && s < b + 4 && l > c - 4 && l < e + 4) return YARD + h + 4; return YARD + 13; } if (Math.abs(l) < 9 && s > 0 && s < BRIDGE[1] + 2) return deck(s) + 3.4; return d < 3 ? WATER + 2.6 : null; }
-  if (near(MOUNT, x, z, 62)) { const [s, l] = MOUNT.to(x, z), r = Math.hypot(s, l); if (r > 59) return null; return ROCK + Math.max(peak(s, l) + 3.5, s > 0 && Math.abs(l) < 9 ? 15 : 3); }
+  if (near(MOUNT, x, z, 62)) { const [s, l] = MOUNT.to(x, z), r = Math.hypot(s, l); if (r > 59) return null; return ROCK + Math.max(peak(s, l) + 7, s > 0 && Math.abs(l) < 9 ? 15 : 3); }
   return null;
 }
 // Is this point inside stone? For the camera
