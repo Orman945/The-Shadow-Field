@@ -11,6 +11,7 @@ const CHANGE = 3, FREE = 60, COST = 8;           // seconds the change takes eac
 const WALK = 3.4, RUN = 8.2, TOUGH = .3;          // metres a second; how much of a bite gets through
 const SIT = .20, FOOT = [.66, -.86, .30];          // on the dragon: how far his hips are above the knight's seat; his feet from the seat, outward, up, forward
 const LEAP = { wind: .36, air: .98, far: 11, high: 4.3, kill: 6.2, shove: 11, rest: .75, cool: .5 };
+const REACH = 2.1, DASH = 15;                     // how far in front of him a blow lands, metres; how fast he throws himself at what he hits
 const BIG = .685;                                // his size: 1 is as modelled, 4.8 m to the top of the helmet; this makes him 1.75 times the knight
 const UNIT = 5.2, SMALL = .39, LEGS = 2.05;       // scale of the mesh's numbers; the knight's size and stride against his, as modelled
 
@@ -26,7 +27,9 @@ const PLATES = { foreL: ['foreL', 'handL'], foreR: ['foreR', 'handR'], shoulderL
 const PIECE = b => { const s = b.endsWith('L') ? 'L' : 'R'; return b === 'head' || b === 'jaw' || b === 'neck' ? 'head' : /^(arm|clav)/.test(b) ? 'shoulder' + s : /^(fore|hand|f\d)/.test(b) ? 'fore' + s : /^(shin|foot|toe)/.test(b) ? 'leg' + s : /^(hips|thigh)/.test(b) ? 'hips' : 'chest'; };
 
 // ---------- poses: hands are [outward, up, forward] from the ground under him, in metres at full size ----------
-const P = o => ({ drop: .05, fwd: 0, hp: -.02, sp: -.03, cp: .0, tw: 0, nk: -.02, L: [1.56, 1.88, .22], R: [1.56, 1.88, .22], fist: .7, up: 0, wide: .06, step: .22, jaw: 0, ...o });
+// ht: hips turned ahead of the chest; sx, ln: weight to his left, trunk tipped to his right; wrist: 1 is a straight fist; sL, sR: shoulder pushed forward; eL, eR: where the elbow points [outward, up, forward].
+const elbow = (u = 0) => [lerp(.70, 1, u), lerp(-.45, .05, u), lerp(-.95, -.15, u)];
+const P = o => ({ drop: .05, fwd: 0, hp: -.02, sp: -.03, cp: .0, tw: 0, nk: -.02, L: [1.56, 1.88, .22], R: [1.56, 1.88, .22], fist: .7, up: 0, wide: .06, step: .22, jaw: 0, ht: 0, sx: 0, ln: 0, wrist: 0, sL: 0, sR: 0, eL: elbow(o.up), eR: elbow(o.up), ...o });
 const mix = (a, b, u) => { const o = {}; for (const k in a) o[k] = Array.isArray(a[k]) ? a[k].map((v, i) => lerp(v, b[k][i], u)) : lerp(a[k], b[k], u); return o; };
 const POSE = {
   idle: P({}), ready: P({ drop: .15, sp: .03, cp: .08, nk: -.12, L: [1.35, 2.15, .95], R: [1.40, 2.05, .75], fist: 1, wide: .16, step: .42 }),
@@ -39,11 +42,33 @@ const POSE = {
   slam: P({ drop: 1.02, fwd: -.10, hp: .28, sp: .34, cp: .42, nk: -.62, L: [.62, .52, 1.62], R: [.62, .52, 1.62], fist: 1, up: .35, wide: .22, step: .36, jaw: .4 }),
 };
 const key = (t, o) => ({ t, pose: P(o) });
-const BLOWS = [ // a hook from the right, a hook from the left, both fists down
-  { dur: .92, from: .30, to: .54, hand: 'R', step: 3.0, keys: [key(.26, { tw: -.78, drop: .30, cp: .10, nk: -.12, R: [2.05, 3.05, -.55], L: [1.05, 2.35, 1.05], fist: 1, up: .5, step: .45, wide: .16 }), key(.42, { tw: -.05, drop: .32, sp: .10, cp: .22, nk: -.24, R: [1.05, 1.62, 2.15], L: [1.40, 2.10, .35], fist: 1, up: .5, step: .5, wide: .2 }), key(.56, { tw: .70, drop: .32, sp: .10, cp: .20, nk: -.22, R: [-.95, 1.65, 1.85], L: [1.65, 2.05, -.35], fist: 1, up: .4, step: .5, wide: .2 })] },
-  { dur: .90, from: .28, to: .52, hand: 'L', step: 2.8, keys: [key(.24, { tw: .80, drop: .30, cp: .10, nk: -.12, L: [2.05, 3.00, -.55], R: [1.05, 2.35, 1.05], fist: 1, up: .5, step: .45, wide: .16 }), key(.40, { tw: .05, drop: .32, sp: .10, cp: .22, nk: -.24, L: [1.05, 1.62, 2.15], R: [1.40, 2.10, .35], fist: 1, up: .5, step: .5, wide: .2 }), key(.54, { tw: -.70, drop: .32, sp: .10, cp: .20, nk: -.22, L: [-.95, 1.65, 1.85], R: [1.65, 2.05, -.35], fist: 1, up: .4, step: .5, wide: .2 })] },
-  { dur: 1.25, from: .52, to: .66, hand: 'both', step: 2.4, keys: [key(.40, { drop: .10, sp: -.16, cp: -.26, nk: .05, L: [.55, 5.45, -.20], R: [.55, 5.45, -.20], fist: 1, up: 1, step: .4, wide: .16, jaw: .8 }), key(.54, { drop: .45, sp: .18, cp: .22, nk: -.20, L: [.50, 2.90, 2.00], R: [.50, 2.90, 2.00], fist: 1, up: .8, step: .45, wide: .2, jaw: .8 }), { t: .63, pose: { ...POSE.slam, jaw: .5 } }, { t: .86, pose: POSE.slam }] },
+const flip = p => ({ ...p, tw: -p.tw, ht: -p.ht, sx: -p.sx, ln: -p.ln, step: -p.step, L: p.R, R: p.L, sL: p.sR, sR: p.sL, eL: p.eR, eR: p.eL }); // the same pose seen in a mirror
+const hold = true, B = o => ({ fist: 1, wrist: 1, ...o });
+// Every blow: he coils, his front foot comes down, hips turn, then chest, then the arm whips round at full length, and its weight carries him past the target.
+// from, to: when the fist can hit; hit: the moment it lands; move: when his body travels; feet: when each foot is in the air; chain: from when the next blow may follow.
+const BLOWS = [
+  { dur: 1.12, from: .41, hit: .47, to: .60, chain: .70, hand: 'R', step: 2.6, move: [.20, .46], feet: { L: [.16, .40], R: [.40, .64] }, toss: [1, 3.2], keys: [ // a haymaker, from high behind the right shoulder down across to the left hip
+    { ...key(.27, B({ tw: -1.10, ht: -.35, sx: -.20, ln: .16, drop: .34, sp: -.04, cp: -.06, nk: .02, R: [1.62, 4.15, -1.75], L: [.75, 3.05, 1.95], eR: [1, .25, -.4], eL: [1, -.6, 0], sR: -.35, sL: .35, up: .4, step: .75, wide: .14 })), hold },
+    key(.38, B({ tw: -.62, ht: .30, sx: .05, ln: .10, drop: .42, sp: .04, cp: .06, nk: -.08, R: [2.75, 3.85, -.55], L: [1.05, 2.80, 1.30], eR: [.6, .5, -1], eL: [1, -.6, -.4], sR: -.20, sL: .1, up: .4, step: .75, wide: .18, jaw: .4 })),
+    key(.47, B({ tw: .52, ht: .50, sx: .22, ln: -.10, drop: .56, sp: .16, cp: .20, nk: -.26, R: [.45, 1.95, 3.25], L: [1.55, 2.55, -.35], eR: [1, .35, -.3], eL: [.7, -.2, -1], sR: .50, sL: -.3, up: .3, step: .75, wide: .20, jaw: .8 })),
+    key(.57, B({ tw: 1.12, ht: .50, sx: .28, ln: -.22, drop: .66, sp: .20, cp: .24, nk: -.24, R: [-1.35, 1.40, 2.15], L: [1.75, 2.30, -1.00], eR: [1, .5, .2], eL: [.7, -.2, -1], sR: .55, sL: -.35, up: .2, step: .70, wide: .20, jaw: .6 })),
+    { ...key(.72, B({ tw: 1.20, ht: .42, sx: .24, ln: -.20, drop: .60, sp: .16, cp: .20, nk: -.20, R: [-1.30, 1.55, 1.75], L: [1.80, 2.05, -1.10], eR: [1, .4, .2], eL: [.7, -.2, -1], sR: .45, sL: -.3, up: .1, step: .60, wide: .18, jaw: .2 })), hold }] },
+  { dur: 1.14, from: .38, hit: .45, to: .60, chain: .74, hand: 'L', step: 2.4, move: [.16, .43], feet: { R: [.12, .36], L: [.38, .62] }, toss: [.35, 7.5], keys: [ // an uppercut from the ground, written for the right hand and mirrored below
+    { ...key(.24, B({ tw: -1.12, ht: -.30, sx: -.24, ln: .30, drop: .86, sp: .22, cp: .16, nk: -.24, R: [1.75, .95, -1.35], L: [.85, 2.55, 1.75], eR: [1, .3, -.8], eL: [1, -.6, 0], sR: -.35, sL: .3, step: .70, wide: .16 })), hold },
+    key(.35, B({ tw: -.45, ht: .32, sx: 0, ln: .22, drop: .74, sp: .18, cp: .14, nk: -.24, R: [1.65, .75, .65], L: [1.15, 2.45, 1.05], eR: [1, .1, -1], eL: [1, -.6, -.4], sR: 0, sL: .1, step: .74, wide: .18, jaw: .5 })),
+    key(.45, B({ tw: .42, ht: .50, sx: .18, ln: .02, drop: .34, sp: .04, cp: .02, nk: -.18, R: [.55, 1.95, 2.75], L: [1.60, 2.40, -.40], eR: [.8, -.8, -.4], eL: [.7, -.2, -1], sR: .4, sL: -.3, up: .4, step: .75, wide: .18, jaw: .9 })),
+    key(.55, B({ tw: .92, ht: .46, sx: .20, ln: -.16, drop: .06, sp: -.12, cp: -.18, nk: -.14, R: [.05, 4.70, 1.85], L: [1.75, 2.10, -.90], eR: [1, -.3, .5], eL: [.7, -.2, -1], sR: .45, sL: -.35, up: .9, step: .66, wide: .16, jaw: .9 })),
+    { ...key(.70, B({ tw: 1.02, ht: .38, sx: .16, ln: -.16, drop: .12, sp: -.12, cp: -.18, nk: -.10, R: [-.25, 4.95, 1.20], L: [1.75, 2.00, -.95], eR: [1, -.2, .5], eL: [.7, -.2, -1], sR: .4, sL: -.3, up: .9, step: .58, wide: .16, jaw: .4 })), hold }] },
+  { dur: 1.45, from: .58, hit: .58, to: .60, chain: 1.12, hand: 'both', step: 2.2, move: [.30, .56], feet: { L: [.24, .50], R: [.50, .66] }, keys: [ // both arms thrown up at full length, then the whole of him comes down
+    key(.16, B({ drop: .50, sp: .10, cp: .10, nk: -.10, L: [1.75, 1.65, .60], R: [1.75, 1.65, .60], eL: [1, .3, -.6], eR: [1, .3, -.6], step: .35, wide: .18 })),
+    { ...key(.40, B({ drop: -.06, fwd: -.10, hp: -.10, sp: -.24, cp: -.34, nk: .12, L: [.62, 5.70, -.85], R: [.62, 5.70, -.85], eL: [1, .2, .6], eR: [1, .2, .6], up: 1, step: .60, wide: .16, jaw: 1 })), hold },
+    key(.50, B({ drop: .30, fwd: .05, hp: .06, sp: .04, cp: .02, nk: -.16, L: [.55, 4.75, 2.05], R: [.55, 4.75, 2.05], eL: [1, 0, .3], eR: [1, 0, .3], sL: .3, sR: .3, up: .8, step: .62, wide: .20, jaw: 1 })),
+    key(.58, B({ drop: 1.04, fwd: .05, hp: .32, sp: .36, cp: .44, nk: -.60, L: [.42, .74, 2.25], R: [.42, .74, 2.25], eL: [1, .3, -.2], eR: [1, .3, -.2], sL: .45, sR: .45, up: .2, wide: .24, step: .60, jaw: .8 })),
+    { ...key(.68, B({ drop: 1.14, fwd: .05, hp: .34, sp: .38, cp: .46, nk: -.58, L: [.46, .70, 2.15], R: [.46, .70, 2.15], eL: [1, .5, -.2], eR: [1, .5, -.2], sL: .4, sR: .4, up: .1, wide: .24, step: .60, jaw: .5 })), hold },
+    { ...key(.96, B({ drop: 1.02, fwd: 0, hp: .30, sp: .34, cp: .42, nk: -.56, L: [.50, .72, 2.05], R: [.50, .72, 2.05], eL: [1, .5, -.2], eR: [1, .5, -.2], sL: .3, sR: .3, wide: .24, step: .55, jaw: .3 })), hold }] },
 ];
+for (const k of BLOWS[1].keys) k.pose = flip(k.pose);
+const each = (a, f) => { const o = {}; for (const k in a) o[k] = Array.isArray(a[k]) ? a[k].map((_, i) => f(p => p[k][i])) : f(p => p[k]); return o; };
 
 export class Wealdgrim {
   constructor(game, gltf) {
@@ -65,7 +90,9 @@ export class Wealdgrim {
       } else { const q = add(g, m, { tabard: 'hips', cape: 'chest', moss_leaf: 'moss', bark: 'wood' }[name] || 'flesh'); if (name === 'moss_leaf') { this.moss = q; this.blades = g.index.count; } if (name === 'bark') this.horns(q); }
     }
     this.elbow = {}; for (const s of ['L', 'R']) for (const [a, b, c] of [['arm', 'fore', 'hand'], ['thigh', 'shin', 'foot']]) { const p = this.full[b + s], q = this.full[c + s], d = p.clone().add(q).normalize(); this.elbow[a + s] = p.clone().addScaledVector(d, -p.dot(d)).normalize(); } // which way each joint bends
-    this.curl = []; for (const s of ['L', 'R']) { const e = s === 'L' ? 1 : -1, w = this.full['f5a' + s].clone().sub(this.full['f2a' + s]).normalize(); for (let f = 2; f < 6; f++) for (const [q, a] of [['a', 66], ['b', 96]]) { const d = this.dirs[`f${f}${q}${s}`]; this.curl.push([this.n[`f${f}${q}${s}`], w.clone().addScaledVector(d, -w.dot(d)).normalize(), a * e * Math.PI / 180]); } for (const [q, a] of [['a', 18], ['b', 32]]) this.curl.push([this.n[`f1${q}${s}`], w, a * 1.5 * e * Math.PI / 180]); }
+    this.at = { L: V(), R: V() }; this.slip = { L: V(), R: V() }; this.fist = {}; for (const s of ['L', 'R']) this.fist[s] = Q().setFromUnitVectors(this.full['f3a' + s].clone().normalize(), this.full['hand' + s].clone().normalize()); // turns the knuckles into line with the forearm
+    this.curl = []; this.thumb = []; for (const s of ['L', 'R']) { const e = s === 'L' ? 1 : -1, w = this.full['f5a' + s].clone().sub(this.full['f2a' + s]).normalize(); for (let f = 2; f < 6; f++) for (const [q, a] of [['a', 66], ['b', 96]]) { const d = this.dirs[`f${f}${q}${s}`]; this.curl.push([this.n[`f${f}${q}${s}`], w.clone().addScaledVector(d, -w.dot(d)).normalize(), a * e * Math.PI / 180]); } for (const [q, a] of [['a', 18], ['b', 32]]) this.curl.push([this.n[`f1${q}${s}`], w, a * 1.5 * e * Math.PI / 180]);
+      const d = this.dirs['f3a' + s], palm = V().crossVectors(w, d).multiplyScalar(e).normalize(), to = (o, x, y, z) => Q().setFromUnitVectors(this.dirs[o], V().addScaledVector(d, x).addScaledVector(palm, y).addScaledVector(w, z).normalize()), t1 = to('f1a' + s, .80, .50, .50), t2 = to('f1b' + s, 0, 0, 1); this.thumb.push([this.n['f1a' + s], t1], [this.n['f1b' + s], t1.clone().invert().multiply(t2)]); } // a clenched fist: the thumb lies across the fingers
     this.dress = this.pairs(game.k); this.hair = []; game.k.root.traverse(o => { if (o.isMesh && /hair|void/.test(o.material.name)) this.hair.push(o); }); this.rubble = new Debris(s, 110, 'plate'); this.clods = new Debris(s, 260, 'earth'); this.cracks = new Cracks(s); this.cur = POSE.idle; this.size(1); this.pose(this.cur, 0);
   }
   // Antlers push out from the helmet: every branch is drawn in toward its root and let out again.
@@ -133,9 +160,9 @@ export class Wealdgrim {
 
   // ---------- what he does ----------
   strike() {
-    if (this.state !== 'free') return; if (this.act) { if (this.act.def && this.act.t > this.act.def.dur * .4) this.next = true; return; }
-    if (this.time - (this.lastBlow ?? -9) > 1.2) this.combo = 0; const def = BLOWS[this.combo % 3], g = this.g, k = g.k; this.combo++; this.act = { def, t: 0, from: this.cur, hit: new Set() }; g.audio.blow(def.from + .1);
-    const f = g.wish?.lengthSq() ? g.wish.clone().normalize() : g.fwd; let best = f, bd = 9, bl = 0; for (const b of g.beasts.list) { if (b.dead) continue; const d = V(b.pos.x - k.pos.x, 0, b.pos.z - k.pos.z), L = d.length(); if (L < 9 && (d.normalize().dot(f) > .1 || L < 3)) { const s = L * (1.6 - d.dot(f)); if (s < bd) { bd = s; best = d; bl = L; } } } this.aim = Math.atan2(best.x, best.z); this.lunge = bl ? clamp((bl - 1.6) / .36, 0, 11) : def.step;
+    if (this.state !== 'free') return; if (this.act) { if (this.act.def && this.act.t > .2) this.next = true; return; }
+    if (this.time - (this.lastBlow ?? -9) > 1.2) this.combo = 0; const def = BLOWS[this.combo % 3], g = this.g, k = g.k; this.combo++; this.act = { def, t: 0, from: this.cur, hit: new Set(), lock: { L: this.at.L.clone(), R: this.at.R.clone() }, down: {} }; g.audio.blow(def.hit - .02);
+    const f = g.wish?.lengthSq() ? g.wish.clone().normalize() : g.fwd; let best = f, bd = 9, bl = 0; this.mark = null; for (const b of g.beasts.list) { if (b.dead) continue; const d = V(b.pos.x - k.pos.x, 0, b.pos.z - k.pos.z), L = d.length(); if (L < 9 && (d.normalize().dot(f) > .1 || L < 3)) { const s = L * (1.6 - d.dot(f)); if (s < bd) { bd = s; best = d; bl = L; this.mark = b; } } } this.aim = Math.atan2(best.x, best.z); this.lunge = bl ? clamp((bl - REACH) / (def.move[1] - def.move[0]), 0, DASH) : def.step;
   }
   leap() {
     if (this.state !== 'free' || this.act || (this.wait || 0) > 0) return; const g = this.g, k = g.k, f = g.wish?.lengthSq() ? g.wish.clone().normalize() : g.fwd.clone(); let to = null, bs = .5; for (const b of g.beasts.list) { if (b.dead) continue; const d = V(b.pos.x - k.pos.x, 0, b.pos.z - k.pos.z), L = d.length(), a = d.normalize().dot(f); if (L > 3 && L < 17 && 1 - a < bs * (1 - L / 40)) { bs = 1 - a; to = d.multiplyScalar(Math.max(2, L - 1.15)); } } // he comes down on whatever he looks at
@@ -153,12 +180,14 @@ export class Wealdgrim {
   move(dt, run, live) {
     const g = this.g, k = g.k; let vel = V(), rate = 7, face = null; this.turn = 6; this.wait = Math.max(0, (this.wait || 0) - dt); if (this.state !== 'free') return { vel, rate: 12, face };
     const a = this.act; if (!a) { vel.copy(g.wish).multiplyScalar(run ? RUN : WALK); rate = 4.5; if (g.wish.lengthSq()) face = Math.atan2(g.wish.x, g.wish.z); }
-    else if (a.def) { vel.copy(g.wish).multiplyScalar(.8); if (a.t > a.def.from - .16 && a.t < a.def.to) vel.set(Math.sin(this.aim), 0, Math.cos(this.aim)).multiplyScalar(this.lunge); face = this.aim; rate = 12; this.turn = 13; }
+    else if (a.def) { vel.copy(g.wish).multiplyScalar(.8); const [m0, m1] = a.def.move, m = this.mark; if (m && !m.dead && a.t < m1 - .05) { const d = V(m.pos.x - k.pos.x, 0, m.pos.z - k.pos.z), L = d.length(); if (L < 9 && L > .5) { this.aim = Math.atan2(d.x, d.z); if (a.t > m0 - .05) this.lunge = clamp((L - REACH) / Math.max(.07, m1 - Math.max(a.t, m0)), 0, DASH); } } vel.multiplyScalar(a.t < m0 || a.t > a.def.chain ? 1 : 0); if (a.t > m0 && a.t < m1) vel.set(Math.sin(this.aim), 0, Math.cos(this.aim)).multiplyScalar(this.lunge); face = this.aim; rate = a.t > m0 && a.t < m1 ? 26 : 13; this.turn = 13; }
     else { face = this.aim; this.turn = 12; rate = 12; if (a.a && a.t < LEAP.wind + LEAP.air) { vel.set(a.to.x - a.a.x, 0, a.to.z - a.a.z).multiplyScalar(1 / LEAP.air); rate = 90; } }
     return { vel, rate, face };
   }
-  frame(a) { // the pose of a blow at its time
-    const ks = a.def.keys, end = ks[ks.length - 1]; let i = 0; while (i < ks.length && ks[i].t < a.t) i++; if (i === ks.length) return mix(end.pose, POSE.ready, ease((a.t - end.t - .05) / (a.def.dur - end.t - .05))); const p0 = i ? ks[i - 1].pose : a.from, t0 = i ? ks[i - 1].t : 0, u = (a.t - t0) / (ks[i].t - t0); return mix(p0, ks[i].pose, i ? u : ease(u));
+  frame(a) { // the pose of a blow at its time: one smooth curve through all its keys, at rest where a key holds
+    const ks = a.keys ??= [{ t: 0, pose: a.from, hold }, ...a.def.keys, { t: a.def.dur, pose: POSE.ready, hold }], t = Math.min(a.t, a.def.dur); let i = 1; while (i < ks.length - 1 && ks[i].t < t) i++;
+    const p = ks[i - 1], q = ks[i], h = q.t - p.t, u = (t - p.t) / h, u2 = u * u, u3 = u2 * u, slope = (n, f) => { if (ks[n].hold) return 0; const A = ks[n - 1], M = ks[n], C = ks[n + 1], a1 = (f(M.pose) - f(A.pose)) / (M.t - A.t), a2 = (f(C.pose) - f(M.pose)) / (C.t - M.t); return (a1 * (C.t - M.t) + a2 * (M.t - A.t)) / (C.t - A.t); };
+    return each(p.pose, f => (2 * u3 - 3 * u2 + 1) * f(p.pose) + (u3 - 2 * u2 + u) * h * slope(i - 1, f) + (3 * u2 - 2 * u3) * f(q.pose) + (u3 - u2) * h * slope(i, f));
   }
   update(dt, live) {
     const g = this.g, k = g.k; this.time += dt; k.time += dt; if (!g.ride.on) k.girth = lerp(.1, .75, this.u); this.rad = lerp(.35, .70, this.u); this.flinch = Math.max(0, (this.flinch || 0) - dt); const R = k.ride, sp = R ? 0 : Math.hypot(k.vel.x, k.vel.z); let want, sharp = 9;
@@ -172,8 +201,8 @@ export class Wealdgrim {
       if (a) {
         const was = a.t; a.t += dt;
         if (a.def) {
-          want = this.frame(a); sharp = 0; const d = a.def; if (d.hand !== 'both' && a.t > d.from && a.t < d.to) this.sweep(a); if (d.hand === 'both' && was < .63 && a.t >= .63) this.slam(true);
-          if (a.t >= d.dur) { this.act = null; this.lastBlow = this.time; if (this.next) { this.next = false; this.strike(); } }
+          want = this.frame(a); sharp = 0; const d = a.def; if (d.hand !== 'both' && a.t > d.from && a.t < d.to) this.sweep(a); if (d.hand === 'both' && was < d.hit && a.t >= d.hit) this.slam(true);
+          if (a.t >= d.dur || (this.next && a.t >= d.chain)) { this.act = null; this.lastBlow = this.time; if (this.next) { this.next = false; this.strike(); } }
         } else {
           const { wind, air, rest } = LEAP, t = a.t - wind; if (t < 0) { want = mix(a.from, POSE.crouch, ease(a.t / wind * 1.15)); sharp = 0; }
           else if (t < air) { if (!a.a) { a.a = k.pos.clone(); g.audio.leap(); g.fx.dust(k.pos, 16, 3.5, .7, .45); g.quake = .35; } const u = t / air, line = lerp(a.a.y, a.to.y, u) + 4 * LEAP.high * u * (1 - u); this.h = Math.max(0, line - heightAt(k.pos.x, k.pos.z)); want = u < .30 ? mix(POSE.crouch, POSE.fly, ease(u / .30)) : u < .74 ? POSE.fly : mix(POSE.fly, POSE.slam, ease((u - .74) / .26)); sharp = 0; }
@@ -189,7 +218,19 @@ export class Wealdgrim {
   }
   // the sword waits in the ground where he let go of it, still burning
   plant(dt) { const b = this.blade, k = this.g.k, was = b.t; b.t = Math.min(1, b.t + dt / .42); const u = b.t * b.t; k.sword.position.lerpVectors(b.p0, b.p, u); k.sword.position.y += Math.sin(u * Math.PI) * .55; k.sword.quaternion.copy(b.q0).slerp(b.q, ease(b.t * 1.25)); k.sword.updateMatrixWorld(true); const D = V(0, 1, 0).applyQuaternion(k.sword.quaternion); k.grip.copy(k.sword.position); k.base.copy(k.grip).addScaledVector(D, .12); k.tip.copy(k.grip).addScaledVector(D, .955); k.reach = k.grip.clone().addScaledVector(D, 1.22); if (was < 1 && b.t >= 1) { this.g.audio.giant('thud', undefined, .5); this.g.blaze.burst(k.tip, 8, .5); this.g.fx.dust(b.p.clone().setY(b.p.y - .95), 5, 1.2, .3, .4); } }
-  sweep(a) { const g = this.g, s = a.def.hand, F = this.n['f3a' + s].getWorldPosition(V()), E = this.n['fore' + s].getWorldPosition(V()), k = g.k; for (const b of g.beasts.list) { if (b.dead || a.hit.has(b) || (b.state === 'form' && b.t < .6)) continue; const r = .95 + .45 * b.k.size + (b.kind === 'bear' ? .35 : 0), d = V(b.pos.x - k.pos.x, 0, b.pos.z - k.pos.z), L = d.length(); if (Math.hypot(b.pos.x - F.x, b.pos.z - F.z) < r || Math.hypot(b.pos.x - E.x, b.pos.z - E.z) < r * .8 || (L < 2.4 && d.x * Math.sin(k.yaw) + d.z * Math.cos(k.yaw) > 0)) { a.hit.add(b); const y = k.yaw + (s === 'R' ? 1 : -1) * .9; g.banish(b, V(Math.sin(y), 0, Math.cos(y)).multiplyScalar(2.2), 'fist'); g.quake = Math.max(g.quake || 0, .3); } } }
+  // The fist meets what is in front of him: the shadow is thrown the way the arm was travelling.
+  sweep(a) {
+    const g = this.g, { hand: s, hit, toss } = a.def, F = this.n['f3a' + s].getWorldPosition(V()), E = this.n['fore' + s].getWorldPosition(V()), k = g.k, fx = Math.sin(k.yaw), fz = Math.cos(k.yaw);
+    for (const b of g.beasts.list) {
+      if (b.dead || a.hit.has(b) || (b.state === 'form' && b.t < .6)) continue; const r = .95 + .45 * b.k.size + (b.kind === 'bear' ? .35 : 0), dx = b.pos.x - k.pos.x, dz = b.pos.z - k.pos.z;
+      if (Math.hypot(b.pos.x - F.x, b.pos.z - F.z) < r * .75 || Math.hypot(b.pos.x - E.x, b.pos.z - E.z) < r * .6 || (a.t >= hit - .02 && Math.hypot(dx, dz) < 2.7 && dx * fx + dz * fz > 0)) {
+        a.hit.add(b); const y = k.yaw + (s === 'R' ? 1 : -1) * .75 * toss[0]; g.banish(b, V(Math.sin(y), 0, Math.cos(y)).multiplyScalar(4), 'fist'); if (!b.king) b.vy = toss[1]; g.stop = Math.max(g.stop, .12); g.quake = Math.max(g.quake || 0, .55); g.cam.fov -= 3.5; g.fx.dust(F, 7, 5, .34, .4);
+      }
+    }
+  }
+
+  // the streak his fist leaves in the air, from the forearm to the knuckles
+  get streak() { const a = this.act, s = a?.def?.hand === 'L' ? 'L' : 'R', p = this.n['fore' + s].getWorldPosition(V()), q = this.n['f3a' + s].getWorldPosition(V()); return [p.lerp(q, .45), q.clone().addScaledVector(q.clone().sub(p), .12), !!a?.def && a.t > a.def.from - .12 && a.t < a.def.to]; }
 
   // ---------- his body ----------
   pose(c, dt, sp = 0) {
@@ -198,8 +239,8 @@ export class Wealdgrim {
     const v = this.speed / LEGS / BIG, W = this.walk, J = ease((v - 1.9) / 1.2), fast = ease((v - 2.6) / 1.6), G = blendGait(blendGait(GAIT.walk, GAIT.jog, J), GAIT.run, fast * J * .7); G.stride *= clamp(v / lerp(1.7, 3.6, J), .75, 1.4); if (sp > .2) this.phase = (this.phase + dt * sp / LEGS / BIG / G.stride) % 1;
     const ph = this.phase * Math.PI * 2, swing = Math.cos(ph + .25) * W, load = Math.cos(ph - G.duty * Math.PI) * W, bob = Math.cos((this.phase - G.duty / 2) * Math.PI * 4) * G.bob * LEGS * W, breath = Math.sin(T * 1.35) * .012, hit = Math.sin(clamp(this.flinch / .3 || 0, 0, 1) * Math.PI), shiver = this.state === 'free' || !this.state ? 0 : Math.sin(T * 47) * .012 * clamp(u * 3, 0, 1);
     const air = clamp(this.h / 1.2, 0, 1), lean = W * lerp(.02, .15, J), look = clamp(wrap(g.yaw - k.yaw), -.9, .9) * (this.state === 'free' && !this.act ? 1 : 0); this.look = lerp(this.look || 0, look, kf);
-    n.hips.position.set(load * .05 * S, lerp(.98, this.full.hips.y, u) - (c.drop + W * lerp(.04, .12, J)) * S + bob * S, (this.full.hips.z * u + c.fwd * S)); const tw = c.tw;
-    e(n.hips, c.hp + lean * .3, tw * .28 - swing * .10, load * .045); e(n.spine, c.sp + lean * .35 + breath - hit * .10, tw * .30 + swing * .10, -load * .03 + shiver); e(n.chest, c.cp + lean * .35 + breath * 1.6 - hit * .10, tw * .42 + swing * .16, -load * .02); e(n.neck, c.nk * .5 - lean * .4, -tw * .42 - swing * .12 + this.look * .35, 0); e(n.head, c.nk * .5 - lean * .45 + hit * .2, -tw * .40 - swing * .08 + this.look * .5 + Math.sin(T * .4) * .04, shiver * 1.5); e(n.jaw, c.jaw * .34, 0, 0); for (const s of ['L', 'R']) e(n['clav' + s], 0, 0, (s === 'L' ? 1 : -1) * c.up * .22); 
+    n.hips.position.set(load * .05 * S, lerp(.98, this.full.hips.y, u) - (c.drop + W * lerp(.04, .12, J)) * S + bob * S, (this.full.hips.z * u + c.fwd * S)); n.hips.position.x += c.sx * S; const tw = c.tw;
+    e(n.hips, c.hp + lean * .3, tw * .28 + c.ht - swing * .10, load * .045); e(n.spine, c.sp + lean * .35 + breath - hit * .10, tw * .30 - c.ht * .5 + swing * .10, -load * .03 + shiver - c.ln * .5); e(n.chest, c.cp + lean * .35 + breath * 1.6 - hit * .10, tw * .42 - c.ht * .5 + swing * .16, -load * .02 - c.ln * .5); e(n.neck, c.nk * .5 - lean * .4, -tw * .42 - swing * .12 + this.look * .35, c.ln * .4); e(n.head, c.nk * .5 - lean * .45 + hit * .2, -tw * .40 - swing * .08 + this.look * .5 + Math.sin(T * .4) * .04, shiver * 1.5); e(n.jaw, c.jaw * .34, 0, 0); for (const s of ['L', 'R']) e(n['clav' + s], 0, (s === 'L' ? -1 : 1) * c['s' + s], (s === 'L' ? 1 : -1) * c.up * .22); 
     if (R) { // in the saddle: the way the knight sits, but broader and higher
       const H = lerp(.98, this.full.hips.y, u), g1 = R.lean; this.root.quaternion.copy(R.q0).slerp(R.q, ru); this.root.position.copy(R.p0).lerp(V(0, SIT * u - H, -.10 * u).applyQuaternion(R.q).add(R.seat), ru); this.root.position.y += Math.sin(ru * Math.PI) * lerp(.75, .95, u);
       n.hips.position.lerp(V(0, H, 0), ru); for (const [o, x, y, z] of [[n.hips, 0, 0, 0], [n.spine, .06 + g1.x * .5 + breath - hit * .1, 0, g1.z * .5], [n.chest, .05 + g1.x * .5 + breath * 1.6, this.look * .12, g1.z * .4], [n.neck, -.06 - g1.x * .6, this.look * .4, -g1.z * .4], [n.head, -.06 - g1.x * .4, this.look * .5, -g1.z * .4]]) o.quaternion.slerp(Q().setFromEuler(new THREE.Euler(x, y, z, 'YXZ')), ru);
@@ -210,17 +251,24 @@ export class Wealdgrim {
       const at = V(e1 * FOOT[0], FOOT[1], FOOT[2]).applyQuaternion(R.q).add(R.seat), p = R['f0' + s].clone().lerp(R['foot' + s].clone().lerp(at, u), ru); p.y += Math.sin(ru * Math.PI) * (s === 'R' ? 1.25 : .4); this.feet[s] = true; this.ik('thigh' + s, 'shin' + s, 'foot' + s, p, V(e1 * .62, .30, .75).applyQuaternion(seat), this.elbow['thigh' + s]); this.turnTo('foot' + s, seat.clone().multiply(Q().setFromEuler(new THREE.Euler(.10, e1 * .30, 0)))); n['toe' + s].quaternion.identity();
     } else for (const [s, e1, off] of [['L', 1, 0], ['R', -1, .5]]) {
       const q = (this.phase + off) % 1, [reach, high, roll] = footAt(G, q), down = q < G.duty; if (down && !this.feet[s] && sp > .8 && W > .3) { g.audio.giant('step', undefined, .55 + J * .45); g.quake = Math.max(g.quake || 0, .07 + J * .14); const p = n['foot' + s].getWorldPosition(V()); p.y = heightAt(p.x, p.z); g.fx.dust(p, 2 + J * 4 | 0, 1.4, .34, .34); } this.feet[s] = down;
-      const p = V(e1 * (lerp(.60, .50, J) + c.wide) * S, 0, e1 * c.step * (1 - W) * S).applyQuaternion(yq).add(k.pos).addScaledVector(dir, reach * LEGS * W * S); p.y = heightAt(p.x, p.z) + ankle + Math.max(0, high) * LEGS * W * S;
+      let lift = 0; const p = V(e1 * (lerp(.60, .50, J) + c.wide) * S, 0, e1 * c.step * (1 - W) * S).applyQuaternion(yq).add(k.pos).addScaledVector(dir, reach * LEGS * W * S);
+      let heel = 0; const w = this.at[s]; // while he strikes a foot stays where it stands until it takes its step; afterwards it slides home
+      if (this.act?.def && !air) {
+        const a = this.act, [t0, t1] = a.def.feet[s], x = p.x, z = p.z, A = a.lock[s]; if (a.t < t1) { const q = ease((a.t - t0) / (t1 - t0)); p.x = lerp(A.x, x, q); p.z = lerp(A.z, z, q); lift = Math.sin(clamp((a.t - t0) / (t1 - t0), 0, 1) * Math.PI) * .42 * S; }
+        else { if (!a.down[s]) { a.down[s] = true; a.lock[s].set(x, 0, z); g.audio.giant('step', undefined, 1); g.quake = Math.max(g.quake || 0, .22); g.fx.dust(V(x, heightAt(x, z), z), 6, 2, .36, .4); } p.x = a.lock[s].x; p.z = a.lock[s].z; }
+        const dx = p.x - k.pos.x, dz = p.z - k.pos.z, L = Math.hypot(dx, dz), most = 1.45 * S; if (L > most) { p.x = k.pos.x + dx * most / L; p.z = k.pos.z + dz * most / L; } heel = clamp(-(dx * fw.x + dz * fw.z) / S - .55, 0, .9) * .8; this.slip[s].set(p.x - x, 0, p.z - z);
+      } else { const o = this.slip[s].multiplyScalar(Math.exp(-dt * 9)); p.x += o.x; p.z += o.z; lift = Math.min(.16, o.length() * .4) * S; }
+      p.y = heightAt(p.x, p.z) + ankle + Math.max(0, high) * LEGS * W * S + lift + heel * .30 * S; w.set(p.x, 0, p.z);
       if (air) { const f = V(e1 * .55, -1.45 + (s === 'L' ? .42 : .05), s === 'L' ? .15 : -.55).multiplyScalar(S).applyQuaternion(yq).add(n.hips.getWorldPosition(V())); p.lerp(f, air); }
       this.ik('thigh' + s, 'shin' + s, 'foot' + s, p, fw.clone().addScaledVector(V(Math.cos(k.yaw), 0, -Math.sin(k.yaw)), e1 * (.22 + c.wide)), this.elbow['thigh' + s]);
-      normalAt(p.x, p.z, nr); const up = Y.clone().lerp(nr, .7 * (1 - air)).normalize(), ty = k.yaw + e1 * (.06 + c.wide * .6), toe = V(Math.sin(ty), 0, Math.cos(ty)), zx = V().crossVectors(up, toe).normalize(), zz = V().crossVectors(zx, up); this.turnTo('foot' + s, Q().setFromRotationMatrix(M4().makeBasis(zx, up, zz)).multiply(Q().setFromAxisAngle(X, roll * W * .8 + air * .7))); n['toe' + s].quaternion.setFromAxisAngle(X, -Math.max(0, roll) * W * .7);
+      normalAt(p.x, p.z, nr); const up = Y.clone().lerp(nr, .7 * (1 - air)).normalize(), ty = k.yaw + e1 * (.06 + c.wide * .6), toe = V(Math.sin(ty), 0, Math.cos(ty)), zx = V().crossVectors(up, toe).normalize(), zz = V().crossVectors(zx, up); this.turnTo('foot' + s, Q().setFromRotationMatrix(M4().makeBasis(zx, up, zz)).multiply(Q().setFromAxisAngle(X, roll * W * .8 + air * .7 + heel))); n['toe' + s].quaternion.setFromAxisAngle(X, -Math.max(0, roll) * W * .7 - heel * .9);
     }
     // arms
     for (const [s, e1] of [['L', 1], ['R', -1]]) {
-      const h = c[s], sw = -swing * e1, p = V(e1 * (h[0] - W * J * .22), h[1] + W * (J * .62 + sw * .16 * (1 + J)) + breath * 3 + bob, h[2] + W * (sw * lerp(.55, .85, J) + J * .35)).multiplyScalar(S).applyQuaternion(yq).add(k.pos), pole = V(e1 * lerp(.70, 1, c.up), lerp(-.45, .05, c.up), lerp(-.95, -.15, c.up)).applyQuaternion(yq); if (R) { p.lerp(V(e1 * lerp(.10, .17, u), .06 * u, lerp(-.06, -.14, u)).applyQuaternion(R.q).add(R.horn), ru); pole.lerp(V(e1 * .8, -.55, -.5).applyQuaternion(seat), ru); }
-      this.ik('arm' + s, 'fore' + s, 'hand' + s, p, pole, this.elbow['arm' + s]); n['fore' + s].quaternion.multiply(Q().setFromAxisAngle(this.dirs['fore' + s], e1 * .45)); n['hand' + s].quaternion.setFromAxisAngle(this.dirs['hand' + s], e1 * .45);
+      const h = c[s], sw = -swing * e1, p = V(e1 * (h[0] - W * J * .22), h[1] + W * (J * .62 + sw * .16 * (1 + J)) + breath * 3 + bob, h[2] + W * (sw * lerp(.55, .85, J) + J * .35)).multiplyScalar(S).applyQuaternion(yq).add(k.pos), ep = c['e' + s], pole = V(e1 * ep[0], ep[1], ep[2]).applyQuaternion(yq); if (R) { p.lerp(V(e1 * lerp(.10, .17, u), .06 * u, lerp(-.06, -.14, u)).applyQuaternion(R.q).add(R.horn), ru); pole.lerp(V(e1 * .8, -.55, -.5).applyQuaternion(seat), ru); }
+      this.ik('arm' + s, 'fore' + s, 'hand' + s, p, pole, this.elbow['arm' + s]); n['fore' + s].quaternion.multiply(Q().setFromAxisAngle(this.dirs['fore' + s], e1 * .45)); n['hand' + s].quaternion.setFromAxisAngle(this.dirs['hand' + s], e1 * .45); if (c.wrist > .001) n['hand' + s].quaternion.slerp(this.fist[s], Math.min(1, c.wrist));
     }
-    for (const [b, ax, a] of this.curl) b.quaternion.setFromAxisAngle(ax, a * c.fist); this.root.updateMatrixWorld(true);
+    for (const [b, ax, a] of this.curl) b.quaternion.setFromAxisAngle(ax, a * c.fist * (1 + c.wrist * .24)); if (c.wrist > .001) for (const [b, q] of this.thumb) b.quaternion.slerp(q, Math.min(1, c.wrist)); this.root.updateMatrixWorld(true);
   }
   ik(...a) { Knight.prototype.ik.apply(this, a); }
   turnTo(b, q) { Knight.prototype.worldRot.call(this, b, q); }
