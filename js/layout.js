@@ -16,6 +16,7 @@ export const THRONE = { s: -16, r: 7.4 }, PILLARS = [38, 78, 116, 148].flatMap(a
 export const HOUSES = [[25.5, 38, -14, -5, 6.6], [12, 24.5, -14, -5, 7.4], [-3, 11, -14, -5, 6.2], [12.5, 26, 5, 14, 7.2], [-3, 11.5, 5, 14, 6.4]];
 export const KEEPS = [[-13, -4, 23, 32, 25], [-13, -4, -32, -23, 21]], GATES = [[40, 50, GATE, 11.4, 19], [40, 50, -11.4, -GATE, 19]];
 export const RING = [[44, 11], [38, 26], [22, 38], [2, 41], [-16, 34], [-31, 20]], LOW = [[-31, 20], [-39, 9], [-39, -9], [-31, -20]]; // the high wall, one side of it; and the low one behind the courtyard
+export const PROPS = [[21.6, -4.35, .55, 'barrels'], [9.2, -4.4, .5, 'crates'], [-1.4, 4.4, .5, 'sacks'], [7.6, 4.25, .62, 'cart'], [13.6, 4.4, .45, 'barrel'], [36.2, -4.4, .5, 'crates'], [1.2, -3.75, .95, 'well'], [24.6, 4.45, .4, 'sacks']]; // what stands along the street: s, l, how wide
 const mirror = p => [p[0], -p[1]];
 export const WALLS = [...RING.slice(1).map((b, i) => [RING[i], b]), ...RING.slice(1).map((b, i) => [mirror(RING[i]), mirror(b)])];
 
@@ -25,6 +26,7 @@ add(castleStops, [BRIDGE[1], -BRIDGE[2] - .3], [51, -BRIDGE[2] - .3], [51, -GATE
 add(castleStops, [-6.4, STREET + .3], [FORGE.s0, STREET + .3], [FORGE.s0, FORGE.l1], [FORGE.s1, FORGE.l1], [FORGE.s1, STREET + .3], [39.6, STREET + .3], [39.6, GATE + .4], [51, GATE + .4], [51, BRIDGE[2] + .3], [BRIDGE[1], BRIDGE[2] + .3]);
 { const a0 = Math.asin((STREET + .3) / COURT.r), n = 20, P = []; for (let i = 0; i <= n; i++) { const a = lerp(a0, 2 * Math.PI - a0, i / n); P.push([COURT.s + Math.cos(a) * COURT.r, Math.sin(a) * COURT.r]); } add(castleStops, ...P); }
 castleStops.push([31, 9.6, 31, 10.4, .6], [34.4, 8.3, 34.4, 8.5, .45]); // the hearth and the anvil
+for (const [s, l, r, kind] of PROPS) castleStops.push(kind === 'cart' ? [s - .8, l, s + 1.6, l, r] : [s - .15, l, s + .15, l, r]);
 for (const e of [-1, 1]) castleStops.push([BRIDGE[1] + 1.6, e * 8, BRIDGE[1] + 1.8, e * 8, 1.5]); // the two stone dragons
 const footAt = a => FOOT * (1 + .05 * Math.sin(a * 3 + 1) + .035 * Math.sin(a * 7 + 2) + .02 * Math.sin(a * 13)), hillStops = [];
 { const n = 40; let last = null; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, r = footAt(a) - 1.6, p = [Math.cos(a) * r, Math.sin(a) * r]; if (last && !(Math.abs((p[1] + last[1]) / 2) < TUNNEL + 3 && p[0] > 0)) add(hillStops, last, p); last = p; } }

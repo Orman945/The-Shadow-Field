@@ -1,0 +1,8 @@
+"""Quick grey pictures of a model, to judge its shape without starting the game."""
+import numpy as np
+from PIL import Image
+def shot(v, f, yaw=0, pitch=10, size=420, col=None, box=None):
+    a, b = np.radians(yaw), np.radians(pitch); R = np.array([[np.cos(a), 0, -np.sin(a)], [np.sin(a) * np.sin(b), np.cos(b), np.cos(a) * np.sin(b)], [np.sin(a) * np.cos(b), -np.sin(b), np.cos(a) * np.cos(b)]]); p = v @ R.T
+    lo, hi = box or (p[:, :2].min(0), p[:, :2].max(0)); c, s = (lo + hi) / 2, size / ((hi - lo).max() * 1.05); A, B, C = (p[f[:, k]] for k in range(3)); n = np.cross(B - A, C - A); ar = np.linalg.norm(n, axis=1); n = n / (ar[:, None] + 1e-12); k = np.maximum(1, np.ceil(ar * s * s * 1.4)).astype(int); i = np.repeat(np.arange(len(f)), k); g = np.random.default_rng(0); u, w = np.sqrt(g.random(len(i))), g.random(len(i)); q = A[i] * (1 - u)[:, None] + B[i] * (u * (1 - w))[:, None] + C[i] * (u * w)[:, None]
+    x = ((q[:, 0] - c[0]) * s + size / 2).astype(int); y = (size / 2 - (q[:, 1] - c[1]) * s).astype(int); ok = (x >= 0) & (x < size) & (y >= 0) & (y < size); o = np.argsort(q[ok, 2]); l = np.clip(np.abs(n[i]) @ np.array([0, 0, .25]) + n[i] @ np.array([.4, .6, .45]), .06, 1.1)[:, None] * (np.ones(3) if col is None else col[f[i, 0]]); im = np.full((size, size, 3), .16); im[y[ok][o], x[ok][o]] = l[ok][o]; return Image.fromarray((np.clip(im, 0, 1) ** (1 / 1.6) * 255).astype('uint8'))
+def sheet(path, ims): S = Image.new('RGB', (sum(i.width for i in ims), max(i.height for i in ims))); x = 0; [(S.paste(i, (sum(j.width for j in ims[:k]), 0))) for k, i in enumerate(ims)]; S.save(path, quality=90)

@@ -15,8 +15,8 @@ const LOOK = { armor: [0, [.5, 0], [.36, .02], [.25, .06], [.15, .16]] };       
 const KEY = 'sf-castle', fresh = () => ({ gold: 0, armor: 1, sword: 1, broken: false, wave: 0, kills: 0, away: 0 });
 
 export class Realm {
-  constructor(game) {
-    this.g = game; this.places = new Places(game.scene); this.zone = 'castle'; this.out = 0; this.dark = 0; this.shopping = false; this.read();
+  constructor(game, models) {
+    this.g = game; this.places = new Places(game.scene, models); this.zone = 'castle'; this.out = 0; this.dark = 0; this.shopping = false; this.read();
     this.steel = new Set(); game.k.root.traverse(o => { if (o.isMesh && ['steel', 'trim'].includes(o.material.name)) this.steel.add(o.material); }); for (const m of this.steel) m.userData.was = m.color.clone();
     $('shop').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'leave') this.close(); else if (b.dataset.buy) this.buy(b.dataset.buy); });
     addEventListener('keydown', e => { if (this.shopping && (e.code === 'Escape' || e.code === 'KeyE') && !e.repeat && performance.now() - this.opened > 250) { e.preventDefault(); this.close(); } });
