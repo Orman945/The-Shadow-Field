@@ -52,6 +52,7 @@ Then open http://localhost:8000. Opening `index.html` by double click does not w
 ## Third-party parts
 
 - [three.js](https://github.com/mrdoob/three.js), MIT, see `licenses/three.js.txt`
+- [recast-navigation-js](https://github.com/isaac-mason/recast-navigation-js), MIT, with [Recast Navigation](https://github.com/recastnavigation/recastnavigation), zlib, see `licenses/recast.txt`
 - Trees generated with [ez-tree](https://github.com/dgreenheck/ez-tree), MIT, see `licenses/ez-tree.txt`
 - Bark textures from [Poly Haven](https://polyhaven.com/license) and [TextureCan](https://texturecan.com/terms), both CC0
 - Wealdgrim's body starts from the [MakeHuman](http://www.makehumancommunity.org) base mesh, CC0, see `licenses/makehuman-base-mesh.txt`
@@ -61,6 +62,8 @@ Then open http://localhost:8000. Opening `index.html` by double click does not w
 ## The castle, gold and the armory
 
 You start in a castle on an island. Shadows cannot follow you over the bridge. Out in the grassland they come in packs and leave gold; the smith by the gate repairs and upgrades the armor and upgrades the sword. Gold and upgrades are saved in the browser. `js/layout.js` holds every place and size, `js/castle.js` what you see there, and `js/realm.js` the gold, the prices and the saving. `node tools/walk.mjs` checks the walls, the dragon, the shop and the saving; `node tools/fight.mjs 4 1 .6 5` lets a test player fight the king (armor, sword, skill, number of fights).
+
+The stone, wood and roof surfaces, the rocks, the stone dragons and the forged armor and sword come from the Python scripts in `tools/castle/`; `js/stone.js` lays the surfaces on the walls and `js/forged.js` dresses the knight. Shadows find their way around the lake and the mountain with `js/ways.js`; after moving a wall in `js/layout.js`, draw its map again with `node tools/castle/nav.mjs`.
 
 ## Bratwrath, the Smoked King
 
