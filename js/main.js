@@ -31,7 +31,7 @@ async function bytes(name, tick, end = 'glb') {
   const rd = r.body.getReader(), parts = []; let n = 0; for (; ;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; tick(value.length); } const u = new Uint8Array(n); let o = 0; for (const p of parts) { u.set(p, o); o += p.length; } return u.buffer;
 }
 async function boot() {
-  const names = ['knight', 'sword', 'trees', 'wolf', 'bear', 'stag', 'boar', 'dragon', 'wealdgrim', 'oldman', 'king', 'mountain', 'island', 'statue'], pics = ['castle/emblem', ...Array.from({ length: 16 }, (_, i) => `castle/${i >> 1}_${i % 2 ? 'relief' : 'color'}`)], total = 39.3e6; let got = 0; const L = new GLTFLoader(), models = {};
+  const names = ['knight', 'sword', 'trees', 'wolf', 'bear', 'stag', 'boar', 'dragon', 'wealdgrim', 'oldman', 'king', 'mountain', 'island', 'statue', 'forged'], pics = ['castle/emblem', ...Array.from({ length: 16 }, (_, i) => `castle/${i >> 1}_${i % 2 ? 'relief' : 'color'}`)], total = 40.7e6; let got = 0; const L = new GLTFLoader(), models = {};
   const count = b => { got += b; $('bar').style.width = Math.min(92, got / total * 92) + '%'; };
   await Promise.all([...names.map(async n => { models[n] = await L.parseAsync(await bytes(n, count), ''); }), ...pics.map(async n => { models[n] = await createImageBitmap(new Blob([await bytes(n, count, 'webp')], { type: 'image/webp' }), { colorSpaceConversion: 'none' }); })]);
   $('msg').textContent = 'Raising the sun'; await new Promise(r => setTimeout(r, 30)); new Game(models);

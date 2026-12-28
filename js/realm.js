@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { heightAt } from './world.js';
 import { Places } from './castle.js';
+import { Forged } from './forged.js';
 import * as L from './layout.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), $ = i => document.getElementById(i), lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp;
 
@@ -11,12 +12,12 @@ const PRICE = { armor: [0, 0, 30, 60, 120], sword: [0, 0, 30, 60, 120], repair: 
 const TAKEN = [0, 1, .8, .6, .4], BROKEN = 1.3;                                       // share of a blow that gets through at each level of armor, and once it is broken
 const POWER = [0, 1, 1.25, 1.5, 1.8];                                                 // what the sword does to the king at each level
 const HEAL = 25, REST = 3, MELT = 1.2;                                               // strength back each second in the castle; packs until the king is back; seconds outside the grassland before a pack gives up
-const LOOK = { armor: [0, [.5, 0], [.36, .02], [.25, .06], [.15, .16]] };             // for now each level of armor is only a darker steel with more heat in it
+const LOOK = { armor: [0, .5, .40, .30, .17] };             // each level of armor is a darker steel, with more fire in its cracks
 const KEY = 'sf-castle', fresh = () => ({ gold: 0, armor: 1, sword: 1, broken: false, wave: 0, kills: 0, away: 0 });
 
 export class Realm {
   constructor(game, models) {
-    this.g = game; this.places = new Places(game.scene, models); this.zone = 'castle'; this.out = 0; this.dark = 0; this.shopping = false; this.read();
+    this.g = game; this.forged = new Forged(game, models.forged); this.places = new Places(game.scene, models); this.zone = 'castle'; this.out = 0; this.dark = 0; this.shopping = false; this.read();
     this.steel = new Set(); game.k.root.traverse(o => { if (o.isMesh && ['steel', 'trim'].includes(o.material.name)) this.steel.add(o.material); }); for (const m of this.steel) m.userData.was = m.color.clone();
     $('shop').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'leave') this.close(); else if (b.dataset.buy) this.buy(b.dataset.buy); });
     addEventListener('keydown', e => { if (this.shopping && (e.code === 'Escape' || e.code === 'KeyE') && !e.repeat && performance.now() - this.opened > 250) { e.preventDefault(); this.close(); } });
@@ -40,7 +41,7 @@ export class Realm {
   loot(kind) { const n = GOLD[kind] || 0; if (!n) return; this.s.gold += n; this.flash(n); this.save(); this.g.hud(); }
   flash(n) { const e = $('gain'); e.textContent = `+${n}`; e.classList.remove('up'); void e.offsetWidth; e.classList.add('up'); this.g.audio.play('click', { v: 1.6, rate: 1.5, vary: .08, gap: .1 }); }
   packDone() { this.s.gold += GOLD.pack; this.flash(GOLD.pack); if (this.s.away > 0 && --this.s.away === 0) { this.g.say('Smoke over the mountain', 'Bratwrath is back on his throne.', 4); this.throne(); } this.g.hud(); this.save(); }
-  look() { const [c, e] = LOOK.armor[this.s.armor]; for (const m of this.steel) { m.color.copy(m.userData.was).multiplyScalar(c * 2); m.emissive.setRGB(e, e * .16, e * .01); } this.g.blaze.level = this.s.sword; }
+  look() { for (const m of this.steel) m.color.copy(m.userData.was).multiplyScalar(LOOK.armor[this.s.armor] * 2); this.forged.set(this.s.armor, this.s.sword); this.g.blaze.level = this.s.sword; }
 
   // ---------- the armory ----------
   get atForge() { const k = this.g.k; if (this.zone !== 'castle' || this.g.ride.on || k.dead) return false; const [s, l] = L.CASTLE.to(k.pos.x, k.pos.z); return Math.abs(s - L.FORGE.s) < 5.4 && l > 3.2 && l < 12.6; }
@@ -81,7 +82,7 @@ export class Realm {
     if (this.won > 0 && on && (this.won -= dt) <= 0) g.finish('win');
     this.dark = lerp(this.dark, now === 'cave' ? 1 : 0, 1 - Math.exp(-dt * 2.2)); g.scene.environmentIntensity = lerp(1.5, .75, this.dark); { const c = g.world.sun.shadow.camera, w = this.dark > .5 ? 64 : 42; if (c.right !== w) { c.left = c.bottom = -w; c.right = c.top = w; c.updateProjectionMatrix(); } }
     if (this.dark > .02 && g.ride.fl.hot < .06) { const B = g.ride.fl.lights[1], f = L.fromHall(k.pos), t = clamp((f - 20) / 14, 0, 1), [x, z] = L.MOUNT.at(lerp(2, 34, t), 0); B.position.set(x, L.ROCK + lerp(9, 6, t), z); B.distance = 48; B.intensity = this.dark * 95 * (.93 + Math.random() * .1); } else g.ride.fl.lights[1].distance = 22;
-    this.places.update(dt, g, now);
+    this.places.update(dt, g, now); this.forged.update(dt);
     if (on && !(g.hint > 0)) { const t = this.atForge ? 'Press E to speak to the smith.' : ''; if (t !== this.tip) { this.tip = t; $('hint').textContent = t; } } return !!this.tip;
   }
   crossed(was, now) {
