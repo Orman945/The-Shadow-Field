@@ -17,7 +17,7 @@ const CEILING = 95;
 export class Dragon {
   constructor(scene, gltf, audio) {
     this.scene = scene; this.audio = audio; this.root = new THREE.Group(); scene.add(this.root); this.root.add(gltf.scene); this.b = {}; this.bind = {}; this.glow = { value: .16 };
-    gltf.scene.traverse(o => { if (o.isBone) this.b[o.name] = o; if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const m = o.material; m.envMapIntensity = .9; if (m.name === 'dragon_wing') { this.wing(m); m.envMapIntensity = .45; m.color.setRGB(1, .80, .70); } if (m.name === 'dragon_eye') { m.emissive = new THREE.Color(1, .42, .08); m.emissiveIntensity = 1.6; } } });
+    gltf.scene.traverse(o => { if (o.isBone) this.b[o.name] = o; if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const m = o.material; m.envMapIntensity = .9; if (m.name === 'dragon_skin') { m.normalScale.set(1.5, 1.5); m.roughness *= .86; } if (m.name === 'dragon_wing') { this.wing(m); m.envMapIntensity = .45; m.color.setRGB(1, .80, .70); } if (m.name === 'dragon_eye') { m.emissive = new THREE.Color(1, .42, .08); m.emissiveIntensity = 1.6; } } });
     this.root.updateMatrixWorld(true); for (const n in this.b) this.bind[n] = this.b[n].getWorldPosition(V()); // bind positions: every bone's bind rotation is the identity
     this.rest = {}; for (const n in this.b) this.rest[n] = this.b[n].position.clone();
     this.pos = V(); this.vel = V(); this.up = V(0, 1, 0); this.mouth = V(); this.aimDir = V(0, 0, 1); this.reset(0, 0, 0);

@@ -38,6 +38,10 @@ Then open http://localhost:8000. Opening `index.html` by double click does not w
 
 `npm run build` makes `dist/The Shadow Field.html`, a single file with everything inside that does open by double click.
 
+## Picture
+
+`js/picture.js` finishes every frame: soft shade in corners, sunbeams, glow, colour and film curve. The land in `js/world.js` draws only the grass, trees and rocks that the camera sees or that throw a shadow into view. The four quality levels are the table in `applyQuality` in `js/main.js`; on "Automatic" the game starts at the best one and steps down (`RUNGS`) when frames take longer than about 20 ms.
+
 ## What is where
 
 - `index.html`: the page, menus and styling

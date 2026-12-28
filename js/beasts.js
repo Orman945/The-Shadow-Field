@@ -23,7 +23,7 @@ transformed+=on*uDis*(.05+wn*.30)+vec3((wf-.5)*.8,wn*1.1,(wn-.5)*.8)*uDis*uDis; 
       .replace('#include <opaque_fragment>', `float rim=1.-abs(dot(normalize(vSN),normalize(vVP)));
 float a=texture2D(uNoise,vO.zy*1.3+vec2(uSeed,-uTime*.18)+vO.x*.4).g, b=texture2D(uNoise,vO.zy*3.7+vec2(-uTime*.12,-uTime*.45)+vO.x).b; float n=a*.6+b*.4;
 if(rim>.70+n*.42+vThin) discard; float dn=texture2D(uNoise,vO.zy*1.1+vO.x*.7+uSeed).g*.62+b*.38; float dd=dn-uDis*1.08; if(uDis>.001&&dd<0.) discard;
-outgoingLight=vec3(.0035,.0035,.006)+vec3(.040,.045,.075)*pow(rim,2.5)*n*2.; if(uDis>.001) outgoingLight+=vec3(.55,.66,1.0)*smoothstep(.045,.0,dd)*max(0.,1.-uDis*1.35)*1.5;
+outgoingLight=vec3(.0035,.0035,.006)+vec3(.046,.050,.068)*pow(rim,2.)*n*2.; if(uDis>.001) outgoingLight+=vec3(.55,.66,1.0)*smoothstep(.045,.0,dd)*max(0.,1.-uDis*1.35)*1.5;
 #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'shadowbeast'; return m;
