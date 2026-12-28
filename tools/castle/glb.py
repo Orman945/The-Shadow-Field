@@ -26,6 +26,7 @@ def write(path, parts):
         v, f = p['v'].astype(float), p['f']; lo, hi = v.min(0), v.max(0); mid, s = (lo + hi) / 2, float((hi - lo).max() / 2); q = np.round((v - mid) / s * 32767).astype('<i2'); q4 = np.c_[q, np.zeros(len(q), '<i2')].astype('<i2'); n = np.round(p['n'] * 127).astype('i1'); n4 = np.c_[n, np.zeros(len(n), 'i1')].astype('i1')
         at = dict(POSITION=add(q4, 5122, 'VEC3', True, stride=8, min=q.min(0).tolist(), max=q.max(0).tolist()), NORMAL=add(n4, 5120, 'VEC3', True, stride=4))
         if 'c' in p: at['COLOR_0'] = add(np.round(np.clip(p['c'], 0, 1) * 255).astype('u1'), 5121, 'VEC4', True, stride=4)
+        if 'uv' in p: at['TEXCOORD_0'] = add(np.round(np.clip(p['uv'], 0, 1) * 65535).astype('<u2'), 5123, 'VEC2', True, stride=4)
         big = len(v) > 65535; i = add(f.reshape(-1).astype('<u4' if big else '<u2'), 5125 if big else 5123, 'SCALAR', target=34963)
         J['meshes'].append(dict(name=name, primitives=[dict(attributes=at, indices=i)])); J['nodes'].append(dict(name=name, mesh=len(J['meshes']) - 1, translation=mid.tolist(), scale=[s] * 3)); J['scenes'][0]['nodes'].append(len(J['nodes']) - 1)
     while len(B) % 4: B.append(0)

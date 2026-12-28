@@ -11,7 +11,7 @@ const stack = (data, size, srgb) => { const t = new THREE.DataArrayTexture(data,
 export class Skins {
   constructor(pics) {
     const read = (kind, size) => { const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d', { willReadFrequently: true }), out = new Uint8Array(size * size * 4 * N); x.translate(0, size); x.scale(1, -1); for (let i = 0; i < N; i++) { x.drawImage(pics[`castle/${i}_${kind}`], 0, 0, size, size); out.set(x.getImageData(0, 0, size, size).data, i * size * size * 4); } return out; };
-    this.color = { value: stack(read('color', 1024), 1024, true) }; this.relief = { value: stack(read('relief', 512), 512, false) }; this.emblem = pics['castle/emblem']; this.fire = { value: 0 };
+    this.color = { value: stack(read('color', 1024), 1024, true) }; this.relief = { value: stack(read('relief', 512), 512, false) }; this.pics = pics; this.emblem = pics['castle/emblem']; this.fire = { value: 0 };
   }
   // cut stone, wood, plaster and iron. inside: no sun, only fires and painted light
   worked(inside) {
@@ -32,7 +32,7 @@ diffuseColor.rgb*=1.-damp*.42*stone; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(
     }; m.customProgramCacheKey = () => 'worked' + !!inside; return m;
   }
   // natural rock, from three sides. aRock: shade in the corners, daylight, wetness. inside: also painted light
-  rock({ layer = CLIFF, scale = 1, tint = [1, 1, 1], inside = false, wet = true, thin = false } = {}) {
+  rock({ layer = CLIFF, scale = 1, tint = [1, 1, 1], inside = false, wet = true, thin = false, deep = .85, own = null } = {}) {
     const m = new THREE.MeshStandardMaterial({ roughness: 1, color: new THREE.Color(...tint), side: thin ? THREE.DoubleSide : THREE.FrontSide });
     m.onBeforeCompile = s => {
       this.bind(s); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aRock; varying vec4 vRock; varying vec3 vO, vN0; ${inside ? 'attribute vec4 aGlow; varying vec4 vGlow;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvRock=aRock; vO=position; vN0=normal; ${inside ? 'vGlow=aGlow;' : ''}`);
@@ -41,14 +41,20 @@ diffuseColor.rgb*=1.-damp*.42*stone; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(
 vec3 fn=normalize(vN0), w=pow(abs(fn),vec3(6.)); w/=w.x+w.y+w.z; float ts=${(scale / TILE[layer]).toFixed(4)}; vec2 qx=vO.zy*ts, qy=vO.xz*ts+.37, qz=vO.xy*ts+.61;
 vec3 tx=vec3(0.), rl=vec3(0.); vec2 tl=vec2(0.); float ly=${layer}.;
 if(w.x>.04){ tx+=w.x*texture(uSkin,vec3(qx,ly)).rgb; rl+=w.x*texture(uRelief,vec3(qx,ly)).rgb; } if(w.y>.04){ tx+=w.y*texture(uSkin,vec3(qy,ly)).rgb; rl+=w.y*texture(uRelief,vec3(qy,ly)).rgb; } if(w.z>.04){ tx+=w.z*texture(uSkin,vec3(qz,ly)).rgb; rl+=w.z*texture(uRelief,vec3(qz,ly)).rgb; }
+${own ? 'if(vRock.a<.5) tx=mix(textureLod(uSkin,vec3(qx,ly),9.).rgb,tx,.38);' : ''}
 float big=texture2D(uNoise,(vO.xz+vO.y*vec2(.6,.4))/47.).g, mid=texture2D(uNoise,(vO.zx+vO.yy*vec2(.9,.6))/9.).b; diffuseColor.rgb*=tx*(.60+big*.55+mid*.28);
 ${wet ? `diffuseColor.rgb*=1.-vRock.b*.5; float up=smoothstep(.55,.85,fn.y)*vRock.g; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.085,.090,.035)*(.4+tx.g*2.),up*smoothstep(.42,.60,mid*.6+big*.4)*${inside ? '.35' : '.8'});` : ''}`)
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor=clamp(rl.b,.62,1.)*(1.-vRock.b*${wet ? '.45' : '0.'});`)
-        .replace('#include <normal_fragment_maps>', '{ vec2 q=w.x>w.y&&w.x>w.z?qx:w.y>w.z?qy:qz; normal=tilted(normal,-vViewPosition,q,(texture(uRelief,vec3(q,ly)).rg*2.-1.)*.85); }')
+        .replace('#include <normal_fragment_maps>', '{ vec2 q=w.x>w.y&&w.x>w.z?qx:w.y>w.z?qy:qz; normal=tilted(normal,-vViewPosition,q,(texture(uRelief,vec3(q,ly)).rg*2.-1.)*' + deep.toFixed(2) + (own ? '*mine' : '') + '); }')
         .replace('#include <opaque_fragment>', `outgoingLight*=mix(1.,vRock.r,.75);\n#include <opaque_fragment>`);
+      if (own) { // pictures of its own for what is seen from outside, made with the model: which way the rock faces, and how light it is
+        s.uniforms.uOwnN = { value: own[0] }; s.uniforms.uOwnC = { value: own[1] }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vOwn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOwn=uv;');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vOwn; uniform sampler2D uOwnN, uOwnC; uniform mat3 normalMatrix;').replace('{ vec2 q=w.x>w.y', 'float mine=vRock.a<.5?.45:1.; if(vRock.a<.5){ normal=normalize(normalMatrix*(texture2D(uOwnN,vOwn).xyz*2.-1.)); diffuseColor.rgb*=texture2D(uOwnC,vOwn).rgb*2.; }\n{ vec2 q=w.x>w.y');
+      }
       if (inside) dim(s, 'vGlow', 'vRock.r');
-    }; m.customProgramCacheKey = () => ['rock', layer, scale, inside, wet].join(); return m;
+    }; m.customProgramCacheKey = () => ['rock', layer, scale, inside, wet, deep, !!own].join(); return m;
   }
+  own(...names) { return names.map(n => { const t = new THREE.Texture(this.pics['castle/' + n]); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t; }); }
   bind(s) { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', LIGHTS); s.uniforms.uNoise = shared.uNoise; s.uniforms.uTime = shared.uTime; s.uniforms.uSkin = this.color; s.uniforms.uRelief = this.relief; s.uniforms.uHeat = this.fire; }
 }
 const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=smoothstep(-.02,.22,dot(nonPerturbedNormal,directLight.direction));'); // what faces away from the sun stays in the shade, however rough it is
