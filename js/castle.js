@@ -138,6 +138,6 @@ export class Places {
     const c = g.cam.position, near = this.fires.map(f => [f.p.distanceToSquared(c), f]).filter(q => q[0] < 75 * 75).sort((a, b) => a[0] - b[0]).slice(0, 10);
     for (const [d, f] of near) { f.e += dt * 15 * g.blaze.q * (d > 900 ? .6 : 1); while (f.e > 1) { f.e--; const k = f.size; g.blaze.add(f.p.x + (Math.random() - .5) * .45 * k, f.p.y + .05, f.p.z + (Math.random() - .5) * .45 * k, (Math.random() - .5) * .3, .9 + Math.random() * .8, (Math.random() - .5) * .3, .22 * k, (.42 + Math.random() * .3) * k, .45 + Math.random() * .4, .95, 0, 1, 2); } }
     const far = Math.hypot(L.MOUNT.x - c.x, L.MOUNT.z - c.z); this.sm = (this.sm || 0) + (this.home && zone !== 'cave' && far < 420 ? dt * 5 : 0); while (this.sm > 1) { this.sm--; const a = Math.random() * 6.28; g.fx.puff(V(L.MOUNT.x + Math.cos(a) * 2.5, ROCK + 42, L.MOUNT.z + Math.sin(a) * 2.5), V(1.2, 7 + Math.random() * 3, .8), 3 + Math.random() * 2.5, 6 + Math.random() * 3, .5); }
-    this.hall.visible = this.beam.visible = far < 200;
+    this.hall.visible = this.beam.visible = far < 420;
   }
 }

@@ -17,7 +17,7 @@ A 3D action game that runs in the browser, made with [three.js](https://threejs.
 | Mouse | Look around, wheel to zoom |
 | Left click | Swing, click again to chain three blows |
 | Space | Dodge through an attack |
-| E | Call the dragon, climb on, get off |
+| E | Speak to the smith, call the dragon, climb on, get off |
 | On his back | Space to rise, C to descend, hold left click for fire |
 | Q | With full mana, become Wealdgrim for a minute; again to turn back |
 | As Wealdgrim | Left click to strike, Space to leap and break the ground |
@@ -38,6 +38,10 @@ Then open http://localhost:8000. Opening `index.html` by double click does not w
 
 `npm run build` makes `dist/The Shadow Field.html`, a single file with everything inside that does open by double click.
 
+## Picture
+
+`js/picture.js` finishes every frame: soft shade in corners, sunbeams, glow, colour and film curve. The land in `js/world.js` draws only the grass, trees and rocks that the camera sees or that throw a shadow into view. The four quality levels are the table in `applyQuality` in `js/main.js`; on "Automatic" the game starts at the best one and steps down (`RUNGS`) when frames take longer than about 20 ms.
+
 ## What is where
 
 - `index.html`: the page, menus and styling
@@ -54,9 +58,13 @@ Then open http://localhost:8000. Opening `index.html` by double click does not w
 - Sound effects made with [ElevenLabs](https://elevenlabs.io)
 - The IM Fell English fonts load from Google Fonts
 
+## The castle, gold and the armory
+
+You start in a castle on an island. Shadows cannot follow you over the bridge. Out in the grassland they come in packs and leave gold; the smith by the gate repairs and upgrades the armor and upgrades the sword. Gold and upgrades are saved in the browser. `js/layout.js` holds every place and size, `js/castle.js` what you see there, and `js/realm.js` the gold, the prices and the saving. `node tools/walk.mjs` checks the walls, the dragon, the shop and the saving; `node tools/fight.mjs 4 1 .6 5` lets a test player fight the king (armor, sword, skill, number of fights).
+
 ## Bratwrath, the Smoked King
 
-After the third pack a flying sausage in a bun comes down from the sky, and again after every sixth pack from there on. He thrusts, sweeps and slams with a carving fork, dives from above, and spits ketchup: single lumps at whoever is far away or in the air, and a long stream when his belly swells. The puddles burn and slow. Hits break the bun off him piece by piece; then his wings tear, he falls, and he fights on burnt black. Open the page with `?boss` to start with him.
+A flying sausage in a bun sits on his throne inside the smoking mountain and wakes when you walk in. Beaten, he stays away for three packs. In his hall he thrusts, sweeps and slams with a carving fork, dives from above, and spits ketchup: single lumps at whoever is far away or in the air, and a long stream when his belly swells. The puddles burn and slow. Hits break the bun off him piece by piece; then his wings tear, he falls, and he fights on burnt black.
 
 His numbers are at the top of `js/king.js`; the ketchup is `js/sauce.js`. The model comes from the scripts in `tools/king/` alone: `build.py` shapes and paints him, `glb.py` writes `assets/king.glb`, and `scene.py` builds him in Blender with his skeleton. They need Python with bpy, numpy, scipy, pillow, numba, xatlas and scikit-image.
 

@@ -1,11 +1,7 @@
 // Game loop: input, camera, waves, hits, menus.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Picture } from './picture.js';
 import { World, heightAt, LIMIT } from './world.js';
 import { Knight } from './knight.js';
 import { Beasts, KINDS } from './beasts.js';
@@ -26,6 +22,7 @@ const waveOf = n => WAVES[n] ?? Array.from({ length: Math.min(12, 6 + n - WAVES.
 function blade(c, x, y, s) { // a small sword, point down
   c.save(); c.translate(x, y); c.scale(s, s); c.fillStyle = '#ffc766'; c.beginPath(); c.moveTo(0, 24); c.lineTo(-3.2, 17); c.lineTo(-3.2, -7); c.lineTo(-11, -7); c.lineTo(-11, -11); c.lineTo(-2, -11); c.lineTo(-2, -20); c.lineTo(2, -20); c.lineTo(2, -11); c.lineTo(11, -11); c.lineTo(11, -7); c.lineTo(3.2, -7); c.lineTo(3.2, 17); c.closePath(); c.fill(); c.beginPath(); c.arc(0, -21.5, 3.4, 0, 7); c.fill(); c.restore();
 }
+const RUNGS = [[3, 1], [3, .84], [2, 1], [2, .84], [1, 1], [1, .84], [0, 1], [0, .8]]; // steps of the automatic quality: level, sharpness
 const NUM = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 
 async function bytes(name, tick) {
@@ -41,10 +38,9 @@ async function boot() {
 
 class Game {
   constructor(models) {
-    const r = this.r = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: TEST }); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.3; r.shadowMap.enabled = true; $('view').append(r.domElement);
-    const s = this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(56, 1, .12, 12000); this.world = new World(r, s, models.trees); this.k = new Knight(s, models.knight, models.sword, models.oldman); this.fx = new FX(s); this.audio = new Audio(); this.beasts = new Beasts(s, models, this.fx, this.audio); this.beasts.world = this.world; this.d = new Dragon(s, models.dragon, this.audio); this.ride = new Riding(this, this.d, new Flame(s)); this.level = 3; this.blaze = new Blaze(this); this.giant = new Wealdgrim(this, models.wealdgrim); this.king = this.beasts.king = new King(this, models.king); this.realm = new Realm(this);
-    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); this.comp = new EffectComposer(r, rt); this.comp.addPass(new RenderPass(s, this.cam)); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .10, .5, 2.2); this.comp.addPass(this.bloom);
-    this.comp.addPass(this.grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uHurt: { value: 0 } }, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform sampler2D tDiffuse; uniform float uHurt; varying vec2 v; void main(){ vec3 c=texture2D(tDiffuse,v).rgb; float l=dot(c,vec3(.3,.5,.2)); c=mix(vec3(l),c,.90-uHurt*.55); c*=mix(vec3(.96,.98,1.05),vec3(1.05,1.,.93),smoothstep(0.,.8,l)); float d=length(v-.5); c*=1.-smoothstep(.35,.95,d)*.55; gl_FragColor=vec4(c,1.); }' })); this.comp.addPass(new OutputPass());
+    const r = this.r = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: TEST }); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.42; r.shadowMap.enabled = true; $('view').append(r.domElement);
+    const s = this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(56, 1, .12, 12000); this.world = new World(r, s, models.trees); this.k = new Knight(s, models.knight, models.sword, models.oldman); this.fx = new FX(s); this.audio = new Audio(); this.beasts = new Beasts(s, models, this.fx, this.audio); this.beasts.world = this.world; this.d = new Dragon(s, models.dragon, this.audio); this.ride = new Riding(this, this.d, new Flame(s)); this.level = 3; this.rung = 0; this.fine = 1; this.blaze = new Blaze(this); this.giant = new Wealdgrim(this, models.wealdgrim); this.king = this.beasts.king = new King(this, models.king); this.realm = new Realm(this);
+    this.pic = new Picture(r, s, this.cam); this.world.eye = this.cam;
     this.keys = new Set(); this.yaw = Math.PI * .22; this.pitch = .16; this.dist = 3.4; this.shake = 0; this.stop = 0; this.slow = 0; this.air = 0; this.airOn = false; this.state = 'menu'; this.hp = 100; this.kills = 0; this.wave = 0; this.fwd = V(0, 0, 1); this.camP = V(); this.t = 0; this.calm = 0;
     this.wave = this.realm.s.wave; this.kills = this.realm.s.kills; this.realm.menu(); this.level = +(store.get('sf-quality') ?? 3); this.auto = store.get('sf-quality') === null; if (!this.auto) $('quality').value = this.level; this.applyQuality(); this.input(); addEventListener('resize', () => this.size());
     for (let i = 0; i < 30; i++) this.k.update(1 / 60); this.update(1 / 60); // warm every shader before the first fight
@@ -53,14 +49,22 @@ class Game {
     globalThis.game = this; window.claude?.hot?.snapshot(() => ({ wave: this.wave, kills: this.kills, playing: this.state !== 'menu' })); const back = d => { if (d?.playing) { this.resume = d; $('play').textContent = 'Return to the fight'; } }; window.claude?.hot?.ready ? window.claude.hot.ready(back) : back(window.claude?.hot?.data);
   }
   // ---- picture
-  applyQuality() { const q = [[.24, .75, 1024, 0], [.42, 1, 1024, 1], [.7, 1.1, 2048, 1], [1, 1.5, 2048, 1]][this.level]; this.world.setQuality(q[0]); this.r.setPixelRatio(Math.min(devicePixelRatio || 1, q[1]) * (this.level ? 1 : .9)); this.useComp = !!q[3]; const sh = this.world.sun.shadow; if (sh.mapSize.x !== q[2]) { sh.mapSize.set(q[2], q[2]); sh.map?.dispose(); sh.map = null; } this.size(); }
-  size() { const w = innerWidth, h = innerHeight; this.r.setSize(w, h); this.comp.setPixelRatio(this.r.getPixelRatio()); this.comp.setSize(w, h); this.cam.aspect = w / h; this.fov = this.cam.fov = w < h ? 72 : 56; this.cam.updateProjectionMatrix(); const m = $('marks'); m.width = w; m.height = h; }
-  watchSpeed(ms) { if (!this.auto || this.state !== 'play' || document.hidden) return; this.frames.push(ms); if (this.frames.length < 100) return; const f = this.frames.sort((a, b) => a - b)[60]; this.frames = []; if (f > 25 && this.level > 0) { this.level--; this.applyQuality(); } }
-  draw() { if (this.useComp) this.comp.render(); else this.r.render(this.scene, this.cam); }
+  applyQuality() { // grass, sharpness, shadow map, edge smoothing, corner shade (samples), sunbeams, glow
+    const [grass, sharp, map, samples, taps, rays, glow] = [[.26, .72, 1024, 0, 0, 0, 0], [.45, 1, 1024, 2, 0, 0, 1], [.7, 1.15, 2048, 4, 8, 1, 1], [1, 1.5, 2048, 4, 10, 1, 1]][this.level], P = this.pic, dpr = Math.min(devicePixelRatio || 1, 1.5);
+    this.world.setQuality(grass); this.world.smoothLeaves(samples > 0); this.r.setPixelRatio(this.level ? dpr : Math.min(dpr, 1)); P.scale = Math.min(1, sharp / this.r.getPixelRatio()) * this.fine; P.samples = samples; P.taps = taps || P.taps; P.on = { shade: !!taps, rays: !!rays, glow: !!glow };
+    const sh = this.world.sun.shadow; if (sh.mapSize.x !== map) { sh.mapSize.set(map, map); sh.map?.dispose(); sh.map = null; } this.size();
+  }
+  size() { const w = innerWidth, h = innerHeight; this.r.setSize(w, h); this.cam.aspect = w / h; this.fov = this.cam.fov = w < h ? 72 : 56; this.cam.updateProjectionMatrix(); const m = $('marks'); m.width = w; m.height = h; }
+  // Automatic quality: a slow computer first loses a little sharpness, which is hard to see, and only then grass, shade and smooth edges.
+  watchSpeed(ms) {
+    if (!this.auto || this.state !== 'play' || document.hidden) return; this.frames.push(ms); if (this.frames.length < 100) return; const f = this.frames.slice(20).sort((a, b) => a - b)[48]; this.frames = []; if (f < 20.5 || this.rung >= RUNGS.length - 1) return;
+    this.rung = Math.min(RUNGS.length - 1, this.rung + (f > 40 ? 3 : f > 28 ? 2 : 1)); [this.level, this.fine] = RUNGS[this.rung]; this.applyQuality();
+  }
+  draw() { this.pic.render(); }
   // ---- input
   input() {
     const el = this.r.domElement;
-    addEventListener('keydown', e => { if (e.target.tagName === 'SELECT') return; if (this.state === 'play' && ['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (e.repeat) return; this.keys.add(e.code); if (this.state !== 'play') return; if (e.code === 'KeyE' && !this.realm.key()) this.ride.key(); if (e.code === 'KeyQ') { if (this.realm.zone === 'castle' && !this.giant.on) this.ride.say('Not inside the castle. Wealdgrim belongs in the grassland.', 3); else this.giant.key(); } if (e.code === 'KeyG' && globalThis.__TRY) this.realm.loot('bear'); if (e.code === 'Space') this.dodge(); if (e.code === 'KeyM' || e.code === 'Tab') this.toggleAir(); if (e.code === 'KeyF' || e.code === 'KeyJ') this.swing(); if (e.code === 'Escape' || e.code === 'KeyP') this.pause(); });
+    addEventListener('keydown', e => { if (e.target.tagName === 'SELECT') return; if (this.state === 'play' && ['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (e.repeat) return; this.keys.add(e.code); if (this.state !== 'play') return; if (e.code === 'KeyE' && !this.realm.key()) this.ride.key(); if (e.code === 'KeyQ') { if (this.realm.zone === 'castle' && !this.giant.on) this.ride.say('Not inside the castle. Wealdgrim belongs in the grassland.', 3); else this.giant.key(); } if (e.code === 'Space') this.dodge(); if (e.code === 'KeyM' || e.code === 'Tab') this.toggleAir(); if (e.code === 'KeyF' || e.code === 'KeyJ') this.swing(); if (e.code === 'Escape' || e.code === 'KeyP') this.pause(); });
     addEventListener('click', e => { if (e.target.closest?.('button')) this.audio.click(); }); addEventListener('keyup', e => this.keys.delete(e.code)); addEventListener('mouseup', e => { if (e.button === 0) this.ride.trigger = false; }); addEventListener('blur', () => { this.keys.clear(); this.ride.trigger = false; if (this.state === 'play' && !TEST) this.pause(); });
     el.addEventListener('mousedown', e => { if (this.state !== 'play') return; if (!this.locked) this.lock(); if (e.button === 0) { if (this.ride.seated) this.ride.trigger = true; else this.swing(); } if (e.button === 2) this.dodge(); }); addEventListener('contextmenu', e => { if (this.state === 'play') e.preventDefault(); });
     addEventListener('mousemove', e => { if (this.state !== 'play') return; this.mx = e.clientX / innerWidth * 2 - 1; this.yaw -= clamp(e.movementX, -150, 150) * .0024; this.pitch = clamp(this.pitch + clamp(e.movementY, -150, 150) * .0018, this.ride.on ? -.75 : -.42, this.ride.on ? 1.3 : 1.05); });
@@ -68,7 +72,7 @@ class Game {
     document.addEventListener('pointerlockchange', () => { const was = this.locked; this.locked = document.pointerLockElement === el; if (was && !this.locked && this.state === 'play') this.pause(); });
     $('play').onclick = () => { this.audio.start(); this.begin(this.resume?.wave ?? this.realm.s.wave, this.resume?.kills ?? this.realm.s.kills); this.resume = null; }; $('resume').onclick = () => { this.audio.start(); if (this.ended) this.next(); else this.unpause(); }; $('restart').onclick = () => { const b = $('restart'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Lose all gold and upgrades?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Start from nothing'; }, 3500); return; } this.audio.start(); this.realm.forget(); this.begin(0, 0); };
     $('sound').onclick = () => { this.audio.setOn(!this.audio.on); $('sound').textContent = 'Sound: ' + (this.audio.on ? 'on' : 'off'); };
-    $('quality').onchange = e => { this.auto = e.target.value === 'auto'; if (this.auto) { this.level = 3; try { localStorage.removeItem('sf-quality'); } catch { /* private mode */ } } else { this.level = +e.target.value; store.set('sf-quality', this.level); } this.applyQuality(); };
+    $('quality').onchange = e => { this.auto = e.target.value === 'auto'; this.rung = 0; this.fine = 1; if (this.auto) { this.level = 3; try { localStorage.removeItem('sf-quality'); } catch { /* private mode */ } } else { this.level = +e.target.value; store.set('sf-quality', this.level); } this.applyQuality(); };
   }
   lock() { try { const p = this.r.domElement.requestPointerLock?.(); p?.catch?.(() => { }); } catch { /* the frame forbids it: the mouse still steers, and the screen edge keeps turning */ } }
   // ---- flow
@@ -107,8 +111,8 @@ class Game {
     const b0 = k.base.clone(), t0 = (k.reach || k.tip).clone(); if (G.on) G.update(dt, on); else k.update(dt); G.settle(dt); this.king.settle(dt); if (k.attack && k.attack !== this.blow) this.audio.swing((k.combo - 1) % 3 === 2); this.blow = k.attack; if (k.footfall && on && !G.on) this.audio.step(run);
     if (k.striking && !R.on) for (const b of this.beasts.list) { if (b.dead || (b.state === 'form' && b.t < .6)) continue; const hit = this.beasts.touched(b, b0, t0, k.base, k.reach); if (hit) this.banish(b, V(b.pos.x - k.pos.x, 0, b.pos.z - k.pos.z).normalize(), true); }
     if (!held) this.beasts.update(dt, k, (b, d) => this.bite(b, d)); this.fx.update(dt, this.cam.position, k.base, k.tip, false); this.blaze.update(dt, k.striking && !R.on);
-    if (on && !held && !k.dead) this.waves(dt); this.camera(real); W.update(dt, k.pos, this.cam.position, this.camDir ??= V()); this.scene.fog.density = lerp(.00036, .00020, this.air);
-    this.blood = Math.max(0, (this.blood || 0) - real * 1.6); const low = this.hp < 30 && this.state !== 'menu' ? .35 + Math.sin(this.t * 4) * .1 : 0; $('blood').style.opacity = Math.max(this.blood * .9, low); this.grade.uniforms.uHurt.value = Math.max(this.blood * .5, k.dead ? .8 : low);
+    if (on && !held && !k.dead) this.waves(dt); this.camera(real); W.update(dt, k.pos, this.cam.position, this.camDir ??= V()); this.scene.fog.density = lerp(.00022, .00016, this.air);
+    this.blood = Math.max(0, (this.blood || 0) - real * 1.6); const low = this.hp < 30 && this.state !== 'menu' ? .35 + Math.sin(this.t * 4) * .1 : 0; $('blood').style.opacity = Math.max(this.blood * .9, low); this.pic.hurt.value = Math.max(this.blood * .5, k.dead ? .8 : low);
     if (this.bannerT > 0 && (this.bannerT -= real) <= 0) $('banner').classList.remove('on'); if (this.hint > 0 && (this.hint -= real) <= 0) $('hint').textContent = ''; this.marks(); this.audio.ear = { x: k.pos.x, z: k.pos.z, yaw: this.yaw };
   }
   waves(dt) {
