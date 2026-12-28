@@ -6,7 +6,7 @@ export const RUBBLE = 0, ASHLAR = 1, COBBLE = 2, SLAB = 3, SLATE = 4, PLASTER = 
 export const IRON = [.10, .10, .11], N = 8;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), lerp = THREE.MathUtils.lerp;
 
-const stack = (data, size, srgb) => { const t = new THREE.DataArrayTexture(data, size, size, N); t.format = THREE.RGBAFormat; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 6; t.needsUpdate = true; return t; };
+const stack = (data, size, srgb) => { const t = new THREE.DataArrayTexture(data, size, size, N); t.format = THREE.RGBAFormat; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? 4 : 2; t.needsUpdate = true; return t; };
 // pics: 'castle/3_color' and so on -> picture. The lowest row comes first, so up in the picture is up on the wall.
 export class Skins {
   constructor(pics) {
