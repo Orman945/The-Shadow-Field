@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Picture } from './picture.js';
-import { World, heightAt, LIMIT } from './world.js';
+import { Lean } from './lean.js';
+import { World, VIEWS, heightAt, LIMIT } from './world.js';
 import { Knight } from './knight.js';
 import { Beasts, KINDS } from './beasts.js';
 import { FX } from './fx.js';
@@ -41,11 +42,12 @@ class Game {
   constructor(models) {
     const r = this.r = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: TEST }); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.42; r.shadowMap.enabled = true; $('view').append(r.domElement);
     const s = this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(56, 1, .12, 12000); this.world = new World(r, s, models.trees); this.k = new Knight(s, models.knight, models.sword, models.oldman); this.fx = new FX(s); this.audio = new Audio(); this.beasts = new Beasts(s, models, this.fx, this.audio); this.beasts.world = this.world; this.d = new Dragon(s, models.dragon, this.audio); this.ride = new Riding(this, this.d, new Flame(s)); this.level = 3; this.rung = 0; this.fine = 1; this.blaze = new Blaze(this); this.giant = new Wealdgrim(this, models.wealdgrim); this.king = this.beasts.king = new King(this, models.king); this.realm = new Realm(this, models);
-    this.pic = new Picture(r, s, this.cam); this.world.eye = this.cam;
+    this.pic = new Picture(r, s, this.cam); this.world.eye = this.cam; const far = +(store.get('sf-view') ?? 1); this.world.setView(VIEWS[far] ? far : 1); $('far').value = VIEWS.indexOf(this.world.view);
     this.keys = new Set(); this.yaw = Math.PI * .22; this.pitch = .16; this.dist = 3.4; this.shake = 0; this.stop = 0; this.slow = 0; this.air = 0; this.airOn = false; this.state = 'menu'; this.hp = 100; this.kills = 0; this.wave = 0; this.fwd = V(0, 0, 1); this.camP = V(); this.t = 0; this.calm = 0;
     this.wave = this.realm.s.wave; this.kills = this.realm.s.kills; this.realm.menu(); this.level = +(store.get('sf-quality') ?? 3); this.auto = store.get('sf-quality') === null; if (!this.auto) $('quality').value = this.level; this.applyQuality(); this.input(); addEventListener('resize', () => this.size());
     for (let i = 0; i < 30; i++) this.k.update(1 / 60); this.update(1 / 60); // warm every shader before the first fight
     const all = Object.keys(KINDS).map((k, i) => this.beasts.spawn(k, this.k.pos.x + 3 + i, this.k.pos.z + 6)); this.giant.show(true); this.king.show(true); this.k.man.visible = true; r.compile(s, this.cam); this.draw(); this.giant.show(false); this.king.show(false); this.realm.throne(); this.k.man.visible = false; all.forEach(b => b); this.beasts.clear(); this.fx.p.length = 0; this.blaze.reset();
+    this.lean = new Lean(this); r.compile(s, this.cam);
     $('bar').style.width = '100%'; $('load').hidden = true; $('menu').hidden = false; $('play').focus(); this.last = performance.now(); this.frames = []; if (!TEST) r.setAnimationLoop(t => this.loop(t));
     globalThis.game = this; window.claude?.hot?.snapshot(() => ({ wave: this.wave, kills: this.kills, playing: this.state !== 'menu' })); const back = d => { if (d?.playing) { this.resume = d; $('play').textContent = 'Return to the fight'; } }; window.claude?.hot?.ready ? window.claude.hot.ready(back) : back(window.claude?.hot?.data);
   }
@@ -73,6 +75,7 @@ class Game {
     document.addEventListener('pointerlockchange', () => { const was = this.locked; this.locked = document.pointerLockElement === el; if (was && !this.locked && this.state === 'play') this.pause(); });
     $('play').onclick = () => { this.audio.start(); this.begin(this.resume?.wave ?? this.realm.s.wave, this.resume?.kills ?? this.realm.s.kills); this.resume = null; }; $('resume').onclick = () => { this.audio.start(); if (this.ended) this.next(); else this.unpause(); }; $('restart').onclick = () => { const b = $('restart'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Lose all gold and upgrades?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Start from nothing'; }, 3500); return; } this.audio.start(); this.realm.forget(); this.begin(0, 0); };
     $('sound').onclick = () => { this.audio.setOn(!this.audio.on); $('sound').textContent = 'Sound: ' + (this.audio.on ? 'on' : 'off'); };
+    $('far').onchange = e => { this.world.setView(+e.target.value); store.set('sf-view', +e.target.value); this.draw(); };
     $('quality').onchange = e => { this.auto = e.target.value === 'auto'; this.rung = 0; this.fine = 1; if (this.auto) { this.level = 3; try { localStorage.removeItem('sf-quality'); } catch { /* private mode */ } } else { this.level = +e.target.value; store.set('sf-quality', this.level); } this.applyQuality(); };
   }
   lock() { try { const p = this.r.domElement.requestPointerLock?.(); p?.catch?.(() => { }); } catch { /* the frame forbids it: the mouse still steers, and the screen edge keeps turning */ } }
@@ -112,7 +115,7 @@ class Game {
     const b0 = k.base.clone(), t0 = (k.reach || k.tip).clone(); if (G.on) G.update(dt, on); else k.update(dt); G.settle(dt); this.king.settle(dt); if (k.attack && k.attack !== this.blow) this.audio.swing((k.combo - 1) % 3 === 2); this.blow = k.attack; if (k.footfall && on && !G.on) this.audio.step(run);
     if (k.striking && !R.on) for (const b of this.beasts.list) { if (b.dead || (b.state === 'form' && b.t < .6)) continue; const hit = this.beasts.touched(b, b0, t0, k.base, k.reach); if (hit) this.banish(b, V(b.pos.x - k.pos.x, 0, b.pos.z - k.pos.z).normalize(), true); }
     if (!held) this.beasts.update(dt, k, (b, d) => this.bite(b, d)); this.fx.update(dt, this.cam.position, ...(G.state === 'free' ? G.streak : [k.base, k.tip, false])); this.blaze.update(dt, k.striking && !R.on);
-    if (on && !held && !k.dead) this.waves(dt); this.camera(real); W.update(dt, k.pos, this.cam.position, this.camDir ??= V()); this.scene.fog.density = lerp(.00022, .00016, this.air);
+    if (on && !held && !k.dead) this.waves(dt); this.camera(real); W.update(dt, k.pos, this.cam.position, this.camDir ??= V()); this.beasts.show(k.pos, this.cam.position, W.view.beast); this.lean?.update(); this.scene.fog.density = lerp(.00022, .00016, this.air);
     this.blood = Math.max(0, (this.blood || 0) - real * 1.6); const low = this.hp < 30 && this.state !== 'menu' ? .35 + Math.sin(this.t * 4) * .1 : 0; $('blood').style.opacity = Math.max(this.blood * .9, low); this.pic.hurt.value = Math.max(this.blood * .5, k.dead ? .8 : low);
     if (this.bannerT > 0 && (this.bannerT -= real) <= 0) $('banner').classList.remove('on'); if (this.hint > 0 && (this.hint -= real) <= 0) $('hint').textContent = ''; this.marks(); this.audio.ear = { x: k.pos.x, z: k.pos.z, yaw: this.yaw };
   }

@@ -1,6 +1,6 @@
 // a bot plays the real game: checks that kills, damage, waves, win and death all work
 import{start}from'./play.mjs';const mode=process.argv[2];const o=await start(480,270);
-await o.pg.evaluate(()=>{game.begin(0,0);game.locked=true;game.draw=()=>{};});
+await o.pg.evaluate(()=>{game.begin(0,0);game.locked=true;game.k.pos.set(-20,0,10);game.realm.zone='field';game.realm.out=0;game.draw=()=>{};});
 const r=await o.pg.evaluate(mode=>{const g=game,log=[];let st=0,miss=[],cur=null;const os=g.k.startAttack.bind(g.k);g.k.startAttack=()=>{const r=os();if(r){st++;}return r};const log2=[];let min=100,swings=0,last=-1,t0=performance.now();for(let i=0;i<60*400;i++){
  if(g.state!=='play')break;const k=g.k;let n=null,d=99;for(const b of g.beasts.list)if(!b.dead){const L=b.pos.distanceTo(k.pos);if(L<d){d=L;n=b}}
  if(n){g.yaw=Math.atan2(n.pos.x-k.pos.x,n.pos.z-k.pos.z)}

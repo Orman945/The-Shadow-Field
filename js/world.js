@@ -3,10 +3,13 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { shape, surface, stop, clear, cover, CASTLE, MOUNT, FOOT } from './layout.js';
+import { Hidden } from './hidden.js';
 
 export const SUN = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 17), THREE.MathUtils.degToRad(38));
 const SIDE = new THREE.Vector3(0, 1, 0).cross(SUN).normalize(), RISE = new THREE.Vector3().crossVectors(SUN, SIDE); // the shadow map's own axes
 export const SIZE = 1400, LIMIT = 430;
+// How far the small things reach, in metres: grass, trees in full detail, shadow animals. The land, the trees, the castle and the mountain are always there.
+export const VIEWS = [{ name: 'Low', grass: 76, tree: 70, beast: 60 }, { name: 'Medium', grass: 139, tree: 70, beast: 110 }, { name: 'High', grass: 210, tree: 110, beast: 180 }, { name: 'Super high', grass: 279, tree: 165, beast: 320 }];
 const GRID = 560, CELL = SIZE / GRID;
 
 // ---------- noise ----------
@@ -68,8 +71,10 @@ function plantAtlas() { // four wild plants: seed head, daisy, knapweed, dry sta
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
+const LAWN = 128, lawn = new Uint8Array(LAWN * LAWN); // is there any grass at all in this square?
+const bald = (x0, z0, x1, z1) => { const f = v => Math.min(LAWN - 1, Math.max(0, Math.floor((v + SIZE / 2) / SIZE * LAWN))); for (let j = f(z0); j <= f(z1); j++) for (let i = f(x0); i <= f(x1); i++) if (lawn[j * LAWN + i]) return false; return true; };
 function coverTexture() { // how much grass, stone and bare earth there is
-  const n = 1024, d = new Uint8Array(n * n * 4); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = (j * n + i) * 4, c = cover((i + .5) / n * SIZE - SIZE / 2, (j + .5) / n * SIZE - SIZE / 2); d[k] = c[0] * 255; d[k + 1] = c[1] * 255; d[k + 2] = c[2] * 255; d[k + 3] = 255; }
+  const n = 1024, d = new Uint8Array(n * n * 4); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = (j * n + i) * 4, c = cover((i + .5) / n * SIZE - SIZE / 2, (j + .5) / n * SIZE - SIZE / 2); d[k] = c[0] * 255; if (d[k]) for (const a of [-1, 1]) for (const b of [-1, 1]) lawn[Math.min(LAWN - 1, Math.max(0, j + a >> 3)) * LAWN + Math.min(LAWN - 1, Math.max(0, i + b >> 3))] = 1; d[k + 1] = c[1] * 255; d[k + 2] = c[2] * 255; d[k + 3] = 255; }
   const t = new THREE.DataTexture(d, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 
@@ -121,7 +126,7 @@ function coarseIndex(n, k) { // the same corners, joined in larger steps; the ri
 const castersFirst = m => { let n = 0; m.casters = 0; m.onBeforeShadow = () => { n = m.count; m.count = m.casters; }; m.onAfterShadow = () => { m.count = n; }; };
 export class World {
   constructor(renderer, scene, trees) {
-    this.scene = scene; this.quality = 1; this.solids = []; this.patches = []; this.chunks = []; this.stones = []; this.cutouts = []; this.frustum = new THREE.Frustum(); this.pv = new THREE.Matrix4(); this.box = new THREE.Box3(); this.aim = new THREE.Vector3();
+    this.scene = scene; this.quality = 1; this.view = VIEWS[1]; this.hidden = new Hidden(); this.reach = { value: new THREE.Vector2(139, 111) }; this.solids = []; this.patches = []; this.chunks = []; this.stones = []; this.cutouts = []; this.frustum = new THREE.Frustum(); this.pv = new THREE.Matrix4(); this.box = new THREE.Box3(); this.aim = new THREE.Vector3();
     shared.uNoise.value = noiseTexture(); shared.uTurf.value = turfTexture(); shared.uCover.value = coverTexture();
     const hd = new Uint16Array(N1 * N1); for (let i = 0; i < H.length; i++) hd[i] = THREE.DataUtils.toHalfFloat(H[i]);
     const ht = new THREE.DataTexture(hd, N1, N1, THREE.RedFormat, THREE.HalfFloatType); ht.magFilter = ht.minFilter = THREE.LinearFilter; ht.needsUpdate = true; shared.uHeight.value = ht;
@@ -148,6 +153,7 @@ export class World {
   }
   placeTrees(gltf) {
     const G = {}; gltf.scene.traverse(o => { if (o.isMesh) G[o.name] = o; });
+    for (const p of ['wood', 'leaf']) G['bushFar_' + p] = { geometry: p === 'leaf' ? thinned(G.bush_leaf.geometry, 4, 1.75) : G.bush_wood.geometry.clone(), material: G['bush_' + p].material };
     const mats = {}; const matFor = o => mats[o.material.name] ??= this.treeMaterial(o.material);
     const r = rng(77), spots = [];
     const ok = (x, z, d) => Math.hypot(x, z) > 26 && spots.every(s => Math.hypot(s.x - x, s.z - z) > d);
@@ -157,8 +163,8 @@ export class World {
     const nT = spots.length; guard = 0; while (spots.length < nT + 60 && guard++ < 6000) { const a = r() * 6.28, d = 22 + Math.sqrt(r()) * 420, x = Math.cos(a) * d, z = Math.sin(a) * d; if (ok(x, z, 9)) put(x, z, 'bush', .22 + r() * .26); }
     for (let i = spots.length - 1; i >= 0; i--) if (clear(spots[i].x, spots[i].z, spots[i].kind === 'bush' ? 0 : 3)) spots.splice(i, 1); // room for the castle, the mountain and the road
     this.spots = spots; this.inst = {};
-    const mk = (key, geoName, n) => { this.inst[key] = ['wood', 'leaf'].map(p => { const src = G[geoName + '_' + p], m = new THREE.InstancedMesh(src.geometry, matFor(src), n); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.geometry.setAttribute('aBurn', new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2)); if (p === 'leaf') m.customDepthMaterial = this.leafDepth(src.material.map); castersFirst(m); this.scene.add(m); return m; }); };
-    for (const k of ['oakA', 'oakB', 'ash']) { const n = spots.filter(s => s.kind === k).length; mk(k, k, n); mk(k + 'Far', k + 'Far', n); } mk('bush', 'bush', 60);
+    const mk = (key, geoName, n) => { this.inst[key] = ['wood', 'leaf'].map(p => { const src = G[geoName + '_' + p], m = new THREE.InstancedMesh(src.geometry, matFor(src), n); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; if (key === 'bushFar') m.userData.far = .8; m.geometry.setAttribute('aBurn', new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2)); if (p === 'leaf') m.customDepthMaterial = this.leafDepth(src.material.map); castersFirst(m); this.scene.add(m); return m; }); };
+    for (const k of ['oakA', 'oakB', 'ash']) { const n = spots.filter(s => s.kind === k).length; mk(k, k, n); mk(k + 'Far', k + 'Far', n); } mk('bush', 'bush', 60); mk('bushFar', 'bushFar', 60);
     for (const s of spots) { s.y = heightAt(s.x, s.z) - .12; s.m = new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.a), new THREE.Vector3(s.s, s.s, s.s)); s.c = new THREE.Color(s.tint, s.tint, s.tint * .92); const b = this.inst[s.kind].map(m => (m.geometry.boundingSphere || m.geometry.computeBoundingSphere(), m.geometry.boundingSphere)).reduce((a, b) => a.radius > b.radius ? a : b).clone(); b.radius *= 1.12; s.ball = b.applyMatrix4(s.m); if (s.kind !== 'bush') this.solids.push({ x: s.x, z: s.z, r: .55 * s.s + .1 }); }
     // baked soft shade of every tree, for the distance
     const n = 1024, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, n, n); g.filter = 'blur(1.3px)';
@@ -185,10 +191,10 @@ export class World {
   sortTrees(p) { // swap detailed and light trees as the camera travels; those that throw a shadow into view come first
     const n = {}, cast = {}; for (const k in this.inst) n[k] = cast[k] = 0;
     for (const want of [2, 0]) for (const s of this.spots) {
-      if (want) s.slot = null; if (!s.seen || (s.seen & 2) !== want) continue; const d = Math.hypot(s.x - p.x, s.z - p.z); if (s.kind === 'bush' && d > 260) continue; const k = s.kind + (s.kind !== 'bush' && d > 70 * this.quality ? 'Far' : ''); if (want) cast[k]++;
+      if (want) s.slot = null; if (!s.seen || (s.seen & 2) !== want) continue; const d = Math.hypot(s.x - p.x, s.z - p.z); const k = s.kind + (d > this.view.tree * (s.kind === 'bush' ? .45 : 1) * this.quality ? 'Far' : ''); if (want) cast[k]++;
       for (const m of this.inst[k]) { m.setMatrixAt(n[k], s.m); m.setColorAt(n[k], s.c); m.geometry.attributes.aBurn.setXY(n[k], s.burn?.front || 0, s.burn?.gone || 0); } s.slot = [k, n[k]++];
     }
-    for (const k in this.inst) for (const m of this.inst[k]) { m.count = n[k]; m.casters = cast[k]; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.aBurn.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    for (const k in this.inst) for (const m of this.inst[k]) { m.count = n[k]; m.visible = n[k] > 0; m.casters = cast[k]; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.aBurn.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     this.lastSort = p.clone();
   }
   scorch(s) { if (!s.slot) return; for (const m of this.inst[s.slot[0]]) { const a = m.geometry.attributes.aBurn; a.setXY(s.slot[1], s.burn.front, s.burn.gone); a.needsUpdate = true; } }
@@ -226,24 +232,27 @@ export class World {
     const A = 420, R = 54, P = [], I = [];
     for (let j = 0; j <= R; j++) { const t = j / R, r = 640 + 6400 * Math.pow(t, 1.7); for (let i = 0; i <= A; i++) { const a = i / A * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r; P.push(x, landHeight(x, z) - (r < 1010 ? 3.5 : 0) * (1 - smooth(690, 1010, r)), z); } }
     for (let j = 0; j < R; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + 1, c = a + A + 1, d = c + 1; I.push(a, b, c, b, d, c); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); const m = new THREE.Mesh(g, this.terrainMaterial(true)); m.renderOrder = 2; this.scene.add(m);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); const mat = this.terrainMaterial(true), K = 12, W = A / K; for (let k = 0; k < K; k++) { // in slices, like a cake: only those in view are drawn
+      const q = new THREE.BufferGeometry(), L = []; for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); for (let j = 0; j < R; j++) for (let i = j * A + k * W; i < j * A + (k + 1) * W; i++) for (let c = 0; c < 6; c++) L.push(I[i * 6 + c]); q.setIndex(L); const b = new THREE.Box3(), v = new THREE.Vector3(); for (const i of L) b.expandByPoint(v.fromArray(P, i * 3)); q.boundingBox = b; q.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); const m = new THREE.Mesh(q, mat); m.renderOrder = 2; this.scene.add(m);
+    }
   }
   // Grass is one tile of blades per ring, wrapped around the camera in the vertex shader, so the field never ends.
   grass() {
     this.rings = [];
-    const tuft = (blades, segs, w) => { const P = [], B = [], I = [], r = rng(blades * 7 + segs); for (let b = 0; b < blades; b++) { const a = r() * 6.28, o = r() * .12, ox = Math.cos(a) * o, oz = Math.sin(a) * o, f = r() * 6.28, h = .65 + r() * .5, base = P.length / 3; for (let s = 0; s <= segs; s++) { const t = s / segs, ww = w * (1 - t * t) * .5; if (s === segs) { P.push(ox, h, oz); B.push(t, f, 0); } else { P.push(ox - Math.cos(f) * ww, t * h, oz - Math.sin(f) * ww, ox + Math.cos(f) * ww, t * h, oz + Math.sin(f) * ww); B.push(t, f, -1, t, f, 1); } } for (let s = 0; s < segs; s++) { const k = base + s * 2; if (s === segs - 1) I.push(k, k + 1, k + 2); else I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } } return { P, B, I }; };
+    const tuft = (blades, segs, w) => { const P = [], B = [], I = [], r = rng(blades * 7 + segs); for (let b = 0; b < blades; b++) { const a = r() * 6.28, o = r() * .12, ox = Math.cos(a) * o, oz = Math.sin(a) * o, f = r() * 6.28, h = .65 + r() * .5, base = P.length / 3; for (let s = 0; s <= segs; s++) { const t = s / segs, ww = w * (1 - t * t) * .5; if (s === segs) { P.push(ox, h, oz); B.push(t, f, 0); } else { P.push(ox - Math.cos(f) * ww, t * h, oz - Math.sin(f) * ww, ox + Math.cos(f) * ww, t * h, oz + Math.sin(f) * ww); B.push(t, f, -1, t, f, 1); } } for (let s = 0; s < segs; s++) { const k = base + s * 2; if (s === segs - 1) I.push(k, k + 1, k + 2); else I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } } const L = []; if (segs > 1) for (let b = 0, n = segs * 2 + 1; b < blades; b++) { const k = b * n, u = k + (segs - 1) * 2; if (segs > 2) L.push(k, k + 1, u, k + 1, u + 1, u, u, u + 1, u + 2); else L.push(k, k + 1, k + 4); } return { P, B, I, L: L.length ? L : null }; }; // L: the same blades with fewer bends, for a little further away
     const add = (tile, count, geo, near, farR, tall, map) => {
-      const A = { position: [geo.P, 3], blade: [geo.B, 3], normal: [geo.P.map((_, i) => i % 3 === 1 ? 1 : 0), 3] }; if (geo.U) A.uv = [geo.U, 2]; for (const k in A) A[k] = new THREE.Float32BufferAttribute(...A[k]); const ix = new THREE.Uint16BufferAttribute(geo.I, 1);
+      const low = geo.L && new THREE.Uint16BufferAttribute(geo.L, 1), A = { position: [geo.P, 3], blade: [geo.B, 3], normal: [geo.P.map((_, i) => i % 3 === 1 ? 1 : 0), 3] }; if (geo.U) A.uv = [geo.U, 2]; for (const k in A) A[k] = new THREE.Float32BufferAttribute(...A[k]); const ix = new THREE.Uint16BufferAttribute(geo.I, 1);
       const mat = this.grassMaterial(tile, near, farR, tall, map), cells = map ? 3 : tile < 40 ? 6 : 7, w = tile / cells, each = Math.round(count / cells / cells), r = rng(count);
       for (let c = 0; c < cells * cells; c++) { // one mesh for each patch, so that patches out of view cost nothing
         const g = new THREE.InstancedBufferGeometry(), x = c % cells * w, z = (c / cells | 0) * w, o = new Float32Array(each * 4); for (const k in A) g.setAttribute(k, A[k]); g.setIndex(ix); for (let i = 0; i < o.length; i += 4) { o[i] = x + r() * w; o[i + 1] = z + r() * w; o[i + 2] = r(); o[i + 3] = r(); } g.setAttribute('off', new THREE.InstancedBufferAttribute(o, 4)); g.instanceCount = each;
         // drawn nearest first: ground that the grass hides is then never shaded
-        const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = .1 + farR / 1000; this.scene.add(m); this.rings.push({ g, count: each, m }); this.patches.push({ m, x: x - tile / 2, z: z - tile / 2, w, tile, far: farR, near: near * .8 });
+        const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = .1 + farR / 1000; this.scene.add(m); this.rings.push({ g, count: each, m }); this.patches.push({ m, x: x - tile / 2, z: z - tile / 2, w, tile, far: farR, near: near * .8, full: ix, low, easy: farR < 20 ? 7.5 : 25 });
       }
     };
     add(28, 30000, tuft(4, 3, .021), 0, 13.6, .50);
     add(90, 42000, tuft(4, 2, .048), 8.5, 44, .52);
     add(280, 42000, tuft(4, 1, .19), 30, 139, .56);
+    add(560, 72000, tuft(4, 1, .34), 125, 279, .58); // only with a high view distance
     const card = cell => { const P = [], B = [], U = [], I = []; for (let k = 0; k < 2; k++) { const f = k * 1.57, c = Math.cos(f) * .2, s = Math.sin(f) * .2, b = k * 4; P.push(-c, 0, -s, c, 0, s, -c, 1, -s, c, 1, s); B.push(0, f, 0, 0, f, 0, 1, f, 0, 1, f, 0); U.push(cell / 4, 0, (cell + 1) / 4, 0, cell / 4, 1, (cell + 1) / 4, 1); I.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } return { P, B, U, I }; };
     const atlas = plantAtlas(); add(90, 4600, card(0), 0, 44, .82, atlas); add(80, 900, card(1), 0, 39, .56, atlas); add(80, 700, card(2), 0, 39, .66, atlas); add(90, 3000, card(3), 0, 44, .74, atlas);
   }
@@ -251,12 +260,12 @@ export class World {
     const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, map: map || null, alphaTest: map ? .4 : 0, envMapIntensity: .7 });
     const F = n => n.toFixed(3);
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, shared);
+      Object.assign(s.uniforms, shared, { uReach: this.reach });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-attribute vec4 off; attribute vec3 blade; uniform sampler2D uHeight, uCover; uniform vec3 uCenter; varying float vT; varying vec3 vTint; varying vec3 vW; varying float vL; uniform float uStep; uniform vec3 uBare[8];` + SHOCK + LAND)
+uniform vec2 uReach; attribute vec4 off; attribute vec3 blade; uniform sampler2D uHeight, uCover; uniform vec3 uCenter; varying float vT; varying vec3 vTint; varying vec3 vW; varying float vL; uniform float uStep; uniform vec3 uBare[8];` + SHOCK + LAND)
         .replace('#include <begin_vertex>', `
 vec2 root=mod(off.xy-uCenter.xz,${F(tile)})+uCenter.xz-${F(tile / 2)}; float cd=distance(root,uCenter.xz);
-float gone=smoothstep(${F(farR)},${F(farR * .8)},cd+off.z*${F(farR * .12)})${near ? `*smoothstep(${F(near * .8)},${F(near * 1.25)},cd+off.w*${F(near * .2)})` : ''}; gone*=smoothstep(.15,.9,texture2D(uCover,root/${SIZE.toFixed(1)}+.5).r+(off.z-.5)*.3);
+float gone=${farR > 60 ? `smoothstep(min(uReach.x,${F(farR)}),min(uReach.y,${F(farR * .8)}),cd+off.z*uReach.x*.12)` : `smoothstep(${F(farR)},${F(farR * .8)},cd+off.z*${F(farR * .12)})`}${near ? `*smoothstep(${F(near * .8)},${F(near * 1.25)},cd+off.w*${F(near * .2)})` : ''}; gone*=smoothstep(.15,.9,texture2D(uCover,root/${SIZE.toFixed(1)}+.5).r+(off.z-.5)*.3);
 float hgt=texture2D(uHeight,((root+${F(SIZE / 2)})/${F(CELL)}+.5)/${F(N1)}).r, dry; vec3 mc=meadow(root,dry);
 float lush=texture2D(uNoise,root/23.).g, h=${F(tall)}*(.45+.75*off.z)*(.55+.95*lush)*gone;
 float ca=cos(off.w*6.283), sa=sin(off.w*6.283); vec3 lp=position; lp.xz=mat2(ca,-sa,sa,ca)*lp.xz*smoothstep(0.,.25,gone)*(${map ? '1.' : '.75+.6*off.z'}); float t=blade.x;
@@ -286,9 +295,10 @@ float face(vec3 p,vec3 w){ float c=grit(p*.55+.2,w); return grit(p*.9,w)*.55+gri
         .replace('#include <normal_fragment_maps>', `{ float e=.035; vec3 g=vec3(face(vO+vec3(e,0.,0.),w)-h0,face(vO+vec3(0.,e,0.),w)-h0,face(vO+vec3(0.,0.,e),w)-h0)/e; normal=normalize(normal-normalize(mat3(vR0,vR1,vR2)*g+1e-5)*min(length(g),1.4)*.30); }`); };
     const n = 46, m = new THREE.InstancedMesh(g, mat, n), q = new THREE.Quaternion(), e = new THREE.Euler();
     for (let i = 0; i < n; i++) { const a = r() * 6.28, d = i < 3 ? 9 + i * 7 : 25 + Math.sqrt(r()) * 380, x = Math.cos(a) * d, z = Math.sin(a) * d, s = (.35 + r() * r() * 1.7) * (clear(x, z) ? 0 : 1); m.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) + s * .1, z), q.setFromEuler(e.set(r() * .5, r() * 6, r() * .5)), new THREE.Vector3(s, s * (.7 + r() * .5), s))); if (s > .6) this.solids.push({ x, z, r: s * .85 }); }
-    m.castShadow = m.receiveShadow = true; m.frustumCulled = false; castersFirst(m); this.scene.add(m); this.rockMesh = m; g.computeBoundingSphere();
+    m.castShadow = m.receiveShadow = true; m.frustumCulled = false; castersFirst(m); this.scene.add(m); this.rockMesh = m; g.computeBoundingSphere(); { const f = this.rockFar = new THREE.InstancedMesh(g.clone(), mat, n); f.castShadow = f.receiveShadow = true; f.frustumCulled = false; f.userData.far = .03; f.count = 0; castersFirst(f); this.scene.add(f); }
     for (let i = 0; i < n; i++) { const M = new THREE.Matrix4(); m.getMatrixAt(i, M); this.stones.push({ m: M, ball: g.boundingSphere.clone().applyMatrix4(M) }); }
   }
+  setView(n) { this.view = VIEWS[n]; const g = this.view.grass; this.reach.value.set(g, g * (g < 100 ? .6 : .8)); this.lastSort = null; }
   setQuality(q) { this.quality = q; for (const r of this.rings) r.g.instanceCount = Math.floor(r.count * q); this.lastSort = null; }
   update(dt, hero, cam, fwd) {
     shared.uTime.value += dt; this.skyMesh.material.uniforms.time.value += dt; this.skyMesh.position.copy(cam);
@@ -299,22 +309,27 @@ float face(vec3 p,vec3 w){ float c=grit(p*.55+.2,w); return grit(p*.9,w)*.55+gri
   }
   // Draw only what the camera can see, plus what throws a shadow into the picture.
   cull(cam) {
-    const E = this.eye; if (!E) return; E.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(E.projectionMatrix, E.matrixWorldInverse));
-    const R = this.sun.shadow.camera.right, T = this.sun.target.position, ta = T.dot(SIDE), tb = T.dot(RISE), look = o => { const q = o.ball; return (this.frustum.intersectsSphere(q) ? 1 : 0) + (Math.abs(q.center.dot(SIDE) - ta) < R + q.radius && Math.abs(q.center.dot(RISE) - tb) < R + q.radius ? 2 : 0); };
+    const E = this.eye; if (!E) return; E.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(E.projectionMatrix, E.matrixWorldInverse)); this.hidden.look(E.position);
+    const R = this.sun.shadow.camera.right, T = this.sun.target.position, ta = T.dot(SIDE), tb = T.dot(RISE), H = this.hidden, far = Math.min(this.reach.value.x, 279), look = o => { const q = o.ball; return (this.frustum.intersectsSphere(q) && !H.ball(q) ? 1 : 0) + (Math.abs(q.center.dot(SIDE) - ta) < R + q.radius && Math.abs(q.center.dot(RISE) - tb) < R + q.radius ? 2 : 0); };
     let moved = !this.lastSort || this.lastSort.distanceToSquared(cam) > 64; for (const o of this.spots) { const n = look(o); if (n !== o.seen) { o.seen = n; moved = true; } } if (moved) this.sortTrees(cam);
-    let rocks = false; for (const o of this.stones) { const n = look(o); if (n !== o.seen) { o.seen = n; rocks = true; } } if (rocks) { const m = this.rockMesh, l = this.stones.filter(o => o.seen).sort((x, y) => (y.seen & 2) - (x.seen & 2)); l.forEach((o, i) => m.setMatrixAt(i, o.m)); m.count = l.length; m.casters = l.filter(o => o.seen & 2).length; m.instanceMatrix.needsUpdate = true; }
+    let rocks = false; for (const o of this.stones) { const n = look(o) + (o.ball.center.distanceToSquared(cam) > (this.view.tree * .5) ** 2 ? 4 : 0); if (n !== o.seen) { o.seen = n; rocks = true; } } if (rocks) for (const [m, w] of [[this.rockMesh, 0], [this.rockFar, 4]]) { const l = this.stones.filter(o => o.seen & 3 && (o.seen & 4) === w).sort((x, y) => (y.seen & 2) - (x.seen & 2)); l.forEach((o, i) => m.setMatrixAt(i, o.m)); m.count = l.length; m.casters = l.filter(o => o.seen & 2).length; m.instanceMatrix.needsUpdate = true; }
     const C = shared.uCenter.value, B = this.box; for (const p of this.patches) {
-      let on = false; for (let i = -1; i < 2 && !on; i++) for (let j = -1; j < 2 && !on; j++) { // the same patch of grass repeats around the camera: is any copy of it in view?
+      const edge = p.far > 60 ? Math.min(p.far, far) : p.far; let on = false, close = 1e9; if (p.near < edge) for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { // the same patch of grass repeats around the camera: is any copy of it in view?
         const t = p.tile, ox = (Math.floor((C.x - p.x) / t + .5) + i) * t, oz = (Math.floor((C.z - p.z) / t + .5) + j) * t, x0 = Math.max(p.x + ox, C.x - t / 2), x1 = Math.min(p.x + ox + p.w, C.x + t / 2), z0 = Math.max(p.z + oz, C.z - t / 2), z1 = Math.min(p.z + oz + p.w, C.z + t / 2); if (x1 <= x0 || z1 <= z0) continue;
-        const nx = Math.max(x0 - C.x, 0, C.x - x1), nz = Math.max(z0 - C.z, 0, C.z - z1), fx = Math.max(Math.abs(x0 - C.x), Math.abs(x1 - C.x)), fz = Math.max(Math.abs(z0 - C.z), Math.abs(z1 - C.z)); if (nx * nx + nz * nz > p.far * p.far || fx * fx + fz * fz < p.near * p.near) continue;
+        const nx = Math.max(x0 - C.x, 0, C.x - x1), nz = Math.max(z0 - C.z, 0, C.z - z1), fx = Math.max(Math.abs(x0 - C.x), Math.abs(x1 - C.x)), fz = Math.max(Math.abs(z0 - C.z), Math.abs(z1 - C.z)); if (nx * nx + nz * nz > edge * edge || fx * fx + fz * fz < p.near * p.near || bald(x0, z0, x1, z1)) continue;
         let lo = 1e9, hi = -1e9; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) { const h = landY(x0 + (x1 - x0) * a / 2, z0 + (z1 - z0) * b / 2); lo = Math.min(lo, h); hi = Math.max(hi, h); } const g = (hi - lo) * .4 + .3;
-        B.min.set(x0 - 1.4, lo - g, z0 - 1.4); B.max.set(x1 + 1.4, hi + g + 1.6, z1 + 1.4); on = this.frustum.intersectsBox(B);
-      } p.m.visible = on;
+        B.min.set(x0 - 1.4, lo - g, z0 - 1.4); B.max.set(x1 + 1.4, hi + g + 1.6, z1 + 1.4); if (this.frustum.intersectsBox(B) && !H.box(B)) { on = true; close = Math.min(close, B.distanceToPoint(E.position)); }
+      } p.m.visible = on; if (on && p.low) { const ix = close > p.easy * (this.view.tree / 70) ** .5 ? p.low : p.full; if (p.m.geometry.index !== ix) p.m.geometry.setIndex(ix); }
     }
-    for (const k of this.chunks) { const n = Math.hypot(Math.max(0, Math.abs(cam.x - k.x) - k.r), Math.max(0, Math.abs(cam.z - k.z) - k.r)); k.m.geometry.setIndex(n > 190 ? this.coarse : this.fine); }
+    for (const k of this.chunks) { const n = Math.hypot(Math.max(0, Math.abs(cam.x - k.x) - k.r), Math.max(0, Math.abs(cam.z - k.z) - k.r)); k.m.geometry.setIndex(n > 190 ? this.coarse : this.fine); const b = k.m.geometry; b.boundingBox || b.computeBoundingBox(); k.m.visible = !H.box(b.boundingBox); }
   }
   smoothLeaves(on) { for (const m of this.cutouts) if (m.alphaToCoverage !== on) { m.alphaToCoverage = on; m.needsUpdate = true; } }
   collide(p, rad, air = false) { if (!air) stop(p, Math.max(rad, .3), rad < 0); for (const s of this.solids) { const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz), m = s.r + rad; if (d < m && d > 1e-4) { p.x = s.x + dx / d * m; p.z = s.z + dz / d * m; } } const r = Math.hypot(p.x, p.z); if (r > LIMIT) { p.x *= LIMIT / r; p.z *= LIMIT / r; return true; } return false; }
+}
+// Leaves for the distance: one pair of cards in so many, each larger, so that the crown stays as full
+function thinned(g, keep, grow) {
+  const P = g.attributes.position, I = [], C = P.clone(), v = new THREE.Vector3(), c = new THREE.Vector3(); for (let q = 0; q + 8 <= P.count; q += 8 * keep) { c.set(0, 0, 0); for (let i = 0; i < 8; i++) c.add(v.fromBufferAttribute(P, q + i)); c.divideScalar(8); for (let i = 0; i < 8; i++) { v.fromBufferAttribute(P, q + i).sub(c).multiplyScalar(grow).add(c); C.setXYZ(q + i, v.x, v.y, v.z); } }
+  const L = g.index.array; for (let i = 0; i < L.length; i += 3) if ((L[i] >> 3) % keep === 0) I.push(L[i], L[i + 1], L[i + 2]); const o = g.clone(); o.setAttribute('position', C); o.setIndex(I); return o;
 }
 const BURN_V = 'attribute vec2 aBurn; varying vec3 vB; varying vec2 vBurn;\n', BURN_SET = '\nvB=position; vBurn=aBurn;', BURN_F = `varying vec3 vB; varying vec2 vBurn;
 float ash1(vec3 p){ return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453); }
