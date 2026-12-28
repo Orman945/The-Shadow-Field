@@ -24,7 +24,7 @@ def smooth(v,f,it,keep):
 def deci(v,f,target,wt=None):
     o=fast('t',v,f); m=o.modifiers.new('d','DECIMATE'); m.ratio=target/len(f); apply(o); r=geo(o); bpy.data.objects.remove(o); return r
 v,f=D['v'],D['f']; hd=np.clip((v[:,2]-1.75)/.25,0,1)*(v[:,1]>2.2); v=smooth(v,f,14,(1-hd*.93)[:,None])
-fh=(hd[f].mean(1)>.5); v1,n1,f1=deci(v,f,40000 if LITE else 64000); wv,wn,wf=deci(smooth(D['wv'],D['wf'],3,1),D['wf'],4600 if LITE else 7500); say('decimated',len(f1),len(wf))
+fh=(hd[f].mean(1)>.5); v1,n1,f1=deci(v,f,28500 if LITE else 64000); wv,wn,wf=deci(smooth(D['wv'],D['wf'],3,1),D['wf'],4600 if LITE else 7500); say('decimated',len(f1),len(wf))
 # ---- one skin: body + both wing arms
 PWk=ds.pack(K['PW']); mir=lambda n:n[:-1]+'R'
 def rules(P,Kp,pts):                                                      # bone weights and "towards the tail/toe" direction from the sculpt primitives
@@ -63,9 +63,9 @@ dn=-(nn*UP[arc_i]).sum(1); rel=vv-SP[arc_i]; low=-(rel*UP[arc_i]).sum(1); arc=ar
 rad=np.linalg.norm(rel,axis=1)+1e-6; belly=np.clip((np.where(rel[:,1]>-9,low/rad,0)-.60)/.16,0,1)*np.clip((dn-.35)/.25,0,1)*(1-LB)*(1-np.clip((WW[:,BI['head']]+WW[:,BI['jaw']])*1.6-.2,0,1))
 back=np.clip((-low/rad+.1)/.9,0,1)*(1-LB)
 # head-local coordinates, mouth lining
-def unH(p): q=p-ds.HO; c,s=math.cos(ds.HP),math.sin(ds.HP); return np.stack([q[:,0]/1.1,q[:,1]*c+q[:,2]*-s*-1*0+0,q[:,2]],1)
+def unH(p): q=p-ds.HO; c,s=math.cos(ds.HP),math.sin(ds.HP); return np.stack([q[:,0]/ds.HX,q[:,1]*c+q[:,2]*-s*-1*0+0,q[:,2]],1)
 c_,s_=math.cos(ds.HP),math.sin(ds.HP); RH=np.array([[1,0,0],[0,c_,s_],[0,-s_,c_]])                 # local->game is (x, y c - z s, z c + y s)
-toH=lambda p:np.stack([p[:,0]/1.1,p[:,1]*c_+p[:,2]*s_,-p[:,1]*s_+p[:,2]*c_],1)
+toH=lambda p:np.stack([p[:,0]/ds.HX,p[:,1]*c_+p[:,2]*s_,-p[:,1]*s_+p[:,2]*c_],1)
 hp=toH(vv-ds.HO)/ds.HS; hn=toH(nn); cj,sj=math.cos(ds.JA),math.sin(ds.JA); jp=hp-V(ds.JO); jp=np.stack([jp[:,0],jp[:,1]*cj+jp[:,2]*sj,-jp[:,1]*sj+jp[:,2]*cj],1)+V(ds.JO); jn=np.stack([hn[:,0],hn[:,1]*cj+hn[:,2]*sj,-hn[:,1]*sj+hn[:,2]*cj],1)
 st=lambda a,b,x:np.clip((x-a)/(b-a),0,1)
 near=(WW[:,BI['head']]+WW[:,BI['jaw']])>.45
@@ -77,11 +77,11 @@ mouth=soft(mouth[:,None].astype(float),ff,2)[:,0]
 def rad_of(vv):
     r=np.zeros(len(NAMES))+.034
     for n,i in BI.items():
-        r[i]=dict(head=.0135,jaw=.0125,chest=.040,spine=.042,root=.041).get(n,r[i])
-        if n.startswith('neck'): r[i]=.024+.0028*(5-int(n[4]))
-        if n.startswith('tail'): r[i]=.038-.0032*int(n[4])
+        r[i]=dict(head=.0165,jaw=.0145,chest=.048,spine=.046,root=.046).get(n,r[i])
+        if n.startswith('neck'): r[i]=.029+.0036*(5-int(n[4]))
+        if n.startswith('tail'): r[i]=.044-.0034*int(n[4])
         b=n[:-1]
-        if n[-1] in'LR': r[i]={'fu':.030,'hu':.034,'fl':.022,'hl':.024,'ff':.017,'hf':.018,'ft':.012,'ht':.012,'wa':.022,'wb':.018,'wc':.014}.get(b,.0105)
+        if n[-1] in'LR': r[i]={'fu':.037,'hu':.041,'fl':.029,'hl':.031,'ff':.022,'hf':.023,'ft':.014,'ht':.014,'wa':.026,'wb':.020,'wc':.015}.get(b,.0105)
     return r
 SR=WW@rad_of(vv)*(1-.25*(1-back)*(1-LB)); SR=np.where(near,SR*np.interp(hp[:,2],[-.1,.05,.2,.5],[1.25,1.15,.9,.72]),SR)
 # ---- ambient occlusion from the distance field
@@ -143,7 +143,7 @@ def scales(p,n,fl,nbr,cp,cr,cn,jit):
             r=cr[j]; rx=p[i,0]-cp[j,0];ry=p[i,1]-cp[j,1];rz=p[i,2]-cp[j,2]; a=(rx*fx+ry*fy+rz*fz)/r; b=(rx*sx+ry*sy+rz*sz)/r
             taper=1.02-.34*max(a,0.)**1.5; rho=math.sqrt((a/1.38)**2+(b/max(taper,.2)/1.04)**2)
             if rho<1.:
-                e=1-rho; rim=min(e/.16,1.); h=(.36+.30*a+.10*(jit[j,0]-.5))*(rim*(2-rim))+.13*math.exp(-(b/.13)**2)*rim*(1-.5*abs(a)); 
+                e=1-rho; rim=min(e/.16,1.); h=(.40+.42*a+.42*(jit[j,0]-.5))*(rim*(2-rim))+.26*math.exp(-(b/.17)**2)*rim*(1-.4*abs(a)); 
                 if h>best: best=h;bi=j;be=rim
         H[i]=max(best,0.)*cr[bi]; ID[i]=bi; ED[i]=be if best>0 else 0.
     return H,ID,ED
@@ -168,18 +168,18 @@ p=tx['p'].astype('f8'); n1_=fbm(p,2.2,4); n2_=fbm(p,34.,4); n3_=fbm(p,170.,2); m
 pw=np.interp(tx['arc'],[0,3.0,4.6,5.6,7.4,8.2],[.035,.085,.125,.115,.060,.045]); 
 ag=np.linspace(0,9,3000); cum=np.r_[0,np.cumsum(np.diff(ag)/np.interp(ag[:-1],[0,3.0,4.6,5.6,7.4,8.2],[.035,.085,.125,.115,.060,.045]))]; ph=np.interp(tx['arc'],ag,cum); fr=ph-np.floor(ph); pl=np.minimum(fr/.10,1)*np.minimum((1-fr)/.04,1); BH=(pl*(1.05-.55*fr)+.10*n2_)*pw*.11; pid=np.floor(ph).astype(int)%512
 be=np.clip(tx['be']*1.0,0,1); be=be*be*(3-2*be); mo=np.clip(tx['mo']*1.3-.15,0,1); 
-h_=H_*.46; h_=h_*(1-be)+BH*be; h_=h_+(n2_-.5)*.0016+(n3_-.5)*.0008; hz=tx['hp'][:,2]; h_=h_*(1-mo)+mo*(.0022*np.sin(hz*150)*(np.abs(hz)<1)+(n2_-.5)*.003)
+h_=H_*(.62+.30*n2_); h_=h_*(1-be)+BH*be; crk=np.clip(1-np.abs(fbm(p,9.,4)-.5)*22,0,1)*be; h_=h_-crk*.004+(n2_-.5)*.0034+(n3_-.5)*.0018; hz=tx['hp'][:,2]; h_=h_*(1-mo)+mo*(.0022*np.sin(hz*150)*(np.abs(hz)<1)+(n2_-.5)*.003)
 # neck folds
 # ---- colour (linear)
-j1,j2=jit[ID,1],jit[ID,2]; ba=tx['ba']; lb=tx['lb']; C=mix(np.tile(V([.070,.034,.024]),(len(p),1)),V([.020,.0185,.020]),ba*1.5-.15+(n1_-.5)*1.1); C=mix(C,V([.030,.026,.026]),lb*.75)
-band=np.clip((np.sin(tx['arc']*7.5+n1_*5)-.25)*1.6,0,1)*ba*(1-lb); C=mix(C,V([.105,.036,.018]),band*.55); C=mix(C,V([.16,.045,.018]),np.clip((n1_-.60)*5,0,1)*.45*(1-ba*.6))
-C=C*(.62+.85*j1)[:,None]; C=mix(C,V([.115,.095,.078]),(ED>.02)*np.clip((.62-ED)/.5,0,1)*.40*(.4+j2)); C=C*V([.60,.55,.56]); C=C*mix(np.full((len(p),1),.22),V([1.]),np.clip(ED*2.2,0,1))
-CB=V([.215,.135,.082])*(.75+.5*rg.random(512)[pid])[:,None]*(.62+.6*n2_)[:,None]; CB=mix(CB,V([.17,.045,.022]),np.interp(tx['arc'],[5.4,6.4,7.8],[0,.35,.8])*.75); CB=CB*.62*(.25+.75*np.minimum(pl*1.3,1))[:,None]; C=mix(C,CB,be)
-hx=tx['hp']; hm=(np.abs(hx[:,2])<2)*1.; C=mix(C,V([.012,.011,.012]),hm*np.clip((hx[:,2]-.34)/.14,0,1)*.6)
+j1,j2=jit[ID,1],jit[ID,2]; ba=tx['ba']; lb=tx['lb']; C=mix(np.tile(V([.098,.070,.050]),(len(p),1)),V([.040,.035,.031]),ba*1.4-.15+(n1_-.5)*1.3); C=mix(C,V([.046,.039,.033]),lb*.75)
+band=np.clip((np.sin(tx['arc']*7.5+n1_*5)-.25)*1.6,0,1)*ba*(1-lb); C=mix(C,V([.110,.060,.036]),band*.35); C=mix(C,V([.13,.055,.026]),np.clip((n1_-.58)*5,0,1)*.40*(1-ba*.6))
+C=C*(.62+.85*j1)[:,None]; C=mix(C,V([.205,.165,.120]),(ED>.02)*np.clip((.62-ED)/.5,0,1)*.50*(.4+j2)); C=C*V([.92,.90,.90]); C=C*mix(np.full((len(p),1),.22),V([1.]),np.clip(ED*2.2,0,1))
+CB=V([.285,.190,.115])*(.75+.5*rg.random(512)[pid])[:,None]*(.62+.6*n2_)[:,None]; CB=mix(CB,V([.17,.045,.022]),np.interp(tx['arc'],[5.4,6.4,7.8],[0,.35,.8])*.75); CB=CB*.80*(.22+.78*np.minimum(pl*1.3,1))[:,None]*(1-.55*crk)[:,None]; C=mix(C,CB,be)
+hx=tx['hp']; hm=(np.abs(hx[:,2])<2)*1.; mz=hm*np.clip((hx[:,2]-.10)/.16,0,1)*np.clip((.075-hx[:,1])/.06,0,1); C=mix(C,V([.165,.068,.032])*(.6+.8*n2_)[:,None],mz*.62); C=mix(C,V([.030,.024,.022]),hm*np.clip((hx[:,2]-.40)/.10,0,1)*.6)
 eyeD=np.sqrt((hx[:,1]-.044)**2+(hx[:,2]-.158)**2); C=mix(C,V([.012,.006,.005]),hm*np.clip((.052-eyeD)/.02,0,1)*.8)
-C=C*(1+.25*hm)[:,None]; CM=mix(np.tile(V([.30,.055,.045]),(len(p),1)),V([.05,.008,.008]),np.clip((.16-hz)/.16,0,1)*(np.abs(hz)<1)); C=mix(C,CM*(.7+.6*n2_)[:,None],mo)
+C=C*(1+.10*hm)[:,None]; CM=mix(np.tile(V([.30,.055,.045]),(len(p),1)),V([.05,.008,.008]),np.clip((.16-hz)/.16,0,1)*(np.abs(hz)<1)); C=mix(C,CM*(.7+.6*n2_)[:,None],mo)
 C=C*(.55+.45*tx['ao'])[:,None]*(.80+.4*n3_)[:,None]
-RO=np.clip(.50+.30*(1-ED)+.16*(n2_-.5)+.10*j2,.2,1); RO=RO*(1-be)+be*.50; RO=RO*(1-mo)+mo*.26
+RO=np.clip(.58+.26*(1-ED)+.16*(n2_-.5)+.10*j2,.2,1); RO=RO*(1-be)+be*.50; RO=RO*(1-mo)+mo*.26
 # ---- to images
 def img(vals,fill=0.):
     a=np.full((TS,TS)+vals.shape[1:],fill,'f4'); a[yx[:,0],yx[:,1]]=vals; return a

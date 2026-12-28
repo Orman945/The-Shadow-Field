@@ -12,13 +12,13 @@ const FOLDED = both({ 'wa*': [0, 44, 16], 'wb*': [0, -88, 10], 'wc*': [0, 116, 0
 const LEGS = both({ 'fu*': [62, 0, 0], 'fl*': [-58, 0, 0], 'ff*': [38, 0, 0], 'ft*': [38, 0, 0], 'hu*': [72, 0, 0], 'hl*': [-20, 0, 0], 'hf*': [48, 0, 0], 'ht*': [45, 0, 0] });
 const FOOT = { fL: ['fuL', 'flL', 'ffL', 'ftL'], fR: ['fuR', 'flR', 'ffR', 'ftR'], hL: ['huL', 'hlL', 'hfL', 'htL'], hR: ['huR', 'hlR', 'hfR', 'htR'] };
 const WALK = { hL: 0, fL: .25, hR: .5, fR: .75 }, RUN = { hL: 0, hR: .14, fL: .50, fR: .64 };
-const SEAT = V(0, 1.613, .33), STIRRUP = V(.505, 1.128, .46), HORN = V(0, 1.86, .62), MOUTH = V(0, -.09, .42);
+const SEAT = V(0, 1.613, .33), STIRRUP = V(.505, 1.128, .46), HORN = V(0, 1.86, .62), MOUTH = V(0, -.10, .47);
 const CEILING = 95;
 
 export class Dragon {
   constructor(scene, gltf, audio) {
     this.scene = scene; this.audio = audio; this.root = new THREE.Group(); scene.add(this.root); this.root.add(gltf.scene); this.b = {}; this.bind = {}; this.glow = { value: .16 };
-    gltf.scene.traverse(o => { if (o.isBone) this.b[o.name] = o; if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const m = o.material; m.envMapIntensity = .9; if (m.name === 'dragon_skin') { m.normalScale.set(1.5, 1.5); m.roughness *= .86; } if (m.name === 'dragon_wing') { this.wing(m); m.envMapIntensity = .45; m.color.setRGB(1, .80, .70); } if (m.name === 'dragon_eye') { m.emissive = new THREE.Color(1, .42, .08); m.emissiveIntensity = 1.6; } } });
+    gltf.scene.traverse(o => { if (o.isBone) this.b[o.name] = o; if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const m = o.material; m.envMapIntensity = .9; if (m.name === 'dragon_skin') { m.normalScale.set(1.35, 1.35); m.roughness *= .92; m.color.setScalar(.82); } if (m.name === 'dragon_horn') m.color.setScalar(.95); if (m.name === 'dragon_wing') { this.wing(m); m.envMapIntensity = .45; m.color.setRGB(.42, .38, .38); } if (m.name === 'dragon_eye') { m.emissive = new THREE.Color(1, .16, .02); m.emissiveIntensity = .9; m.roughness = .22; } } });
     this.root.updateMatrixWorld(true); for (const n in this.b) this.bind[n] = this.b[n].getWorldPosition(V()); // bind positions: every bone's bind rotation is the identity
     this.rest = {}; for (const n in this.b) this.rest[n] = this.b[n].position.clone();
     this.pos = V(); this.vel = V(); this.up = V(0, 1, 0); this.mouth = V(); this.aimDir = V(0, 0, 1); this.reset(0, 0, 0);
@@ -29,7 +29,7 @@ export class Dragon {
       s.uniforms.uGlow = this.glow; s.uniforms.uSun = { value: SUN }; s.uniforms.uTime = shared.uTime;
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlow,uTime; uniform vec3 uSun;')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance*=uGlow*(.82+.18*sin(uTime*2.1+vEmissiveMapUv.x*9.));')
-        .replace('#include <opaque_fragment>', `{ float thin=texture2D(roughnessMap,vRoughnessMapUv).r; vec3 sv=normalize((viewMatrix*vec4(uSun,0.)).xyz); float back=max(0.,-dot(normal,sv)); outgoingLight+=pow(diffuseColor.rgb,vec3(.75))*vec3(1.,.50,.26)*thin*back*2.6; }
+        .replace('#include <opaque_fragment>', `{ float thin=texture2D(roughnessMap,vRoughnessMapUv).r; vec3 sv=normalize((viewMatrix*vec4(uSun,0.)).xyz); float back=max(0.,-dot(normal,sv)); outgoingLight+=pow(diffuseColor.rgb,vec3(.75))*vec3(1.,.55,.34)*thin*back*1.05; }
 #include <opaque_fragment>`);
     };
     m.customProgramCacheKey = () => 'dragonwing';

@@ -5,7 +5,7 @@ import dragon_shape as ds
 from scipy.spatial import cKDTree
 from scipy.ndimage import gaussian_filter
 from PIL import Image, ImageDraw
-LITE=len(sys.argv)>2; OUT='build/dragon_lite/' if LITE else 'build/dragon/'; rg=np.random.default_rng(5); d=pickle.load(open(OUT+'skin.pkl','rb')); K=pickle.load(open(OUT+'shape.pkl','rb')); NAMES=K['NAMES']; B=K['B']; PK=ds.pack(K['PR']); H,Jw,HS=ds.H,ds.Jw,ds.HS
+sys.setrecursionlimit(9999); LITE=len(sys.argv)>2; OUT='build/dragon_lite/' if LITE else 'build/dragon/'; rg=np.random.default_rng(5); d=pickle.load(open(OUT+'skin.pkl','rb')); K=pickle.load(open(OUT+'shape.pkl','rb')); NAMES=K['NAMES']; B=K['B']; PK=ds.pack(K['PR']); H,Jw,HS=ds.H,ds.Jw,ds.HS
 bpy.ops.wm.read_factory_settings(use_empty=True); S=bpy.context.scene; nrm=lambda a:a/(np.linalg.norm(a,axis=-1,keepdims=True)+1e-12); lerp=lambda a,b,t:a+(b-a)*t
 def nodes(m): return m.node_tree.nodes,m.node_tree.links,next(n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
 def tex(m,f,data=False,**k):
@@ -33,25 +33,25 @@ u=me.uv_layers.new(name='UVMap'); u.data.foreach_set('uv',d['uv'][f.ravel()].rav
 body=bpy.data.objects.new('dragon_body',me); S.collection.objects.link(body); weights(body,d['W'].copy()); parts=[]
 tree=cKDTree(v); wt_at=lambda p:d['W'][tree.query(p)[1]]
 # ---- horn material pieces
-def horn(pts,r,bone,flat=1.,seg=10,c0=(.030,.024,.020),c1=(.22,.175,.125),pw=1.6,ridge=0,nr=14,name='horn'):
-    if LITE: nr=nr if ridge else max(5,int(nr*.62)); seg=max(5,int(seg*.7))
+def horn(pts,r,bone,flat=1.,seg=10,c0=(.040,.031,.024),c1=(.20,.150,.105),pw=1.6,ridge=0,nr=14,name='horn',raw=0):
+    if LITE and not raw: nr=nr if ridge else max(5,int(nr*.62)); seg=max(5,int(seg*.7))
     pts=ds.crv(pts,np.linspace(0,1,nr)); t=np.linspace(0,1,nr); r=np.interp(t,np.linspace(0,1,len(r)),r); 
     if ridge: r=r*(1+ridge*(np.arange(nr)%2)*(1-t))
-    o=tube(name,pts,r,HORN,seg,flat); n=len(o.data.vertices); tt=np.repeat(t,seg)[:n]**pw; g=1-.35*ridge*8*(np.repeat(np.arange(nr)%2,seg)[:n]==0)*(ridge>0); colour(o,(V(c0)+(V(c1)-V(c0))*tt[:,None])*np.clip(g,.3,1)[:,None]*rg.uniform(.85,1.15,(n,1)))
+    o=tube(name,pts,r,HORN,seg,flat,base=not raw); n=len(o.data.vertices); tt=np.repeat(t,seg)[:n]**pw; g=1-.35*ridge*8*(np.repeat(np.arange(nr)%2,seg)[:n]==0)*(ridge>0); colour(o,(V(c0)+(V(c1)-V(c0))*tt[:,None])*np.clip(g,.3,1)[:,None]*rg.uniform(.85,1.15,(n,1)))
     if isinstance(bone,str): weights(o,bone)
     else: weights(o,np.repeat(bone[None],n,0))
     parts.append(o); return o
 def both(fn,pts,r,bone,**k):
     for s in(1,-1): fn([(p[0]*s,p[1],p[2]) for p in pts],r,bone[:-1]+('L' if s>0 else 'R') if bone[-1]=='L' else bone,**k)
 hh=lambda P:[H(p) for p in P]; sc=lambda R:[x*HS for x in R]
-both(horn,hh([(.058,.095,-.03),(.082,.150,-.13),(.118,.190,-.26),(.150,.200,-.41),(.160,.235,-.55),(.145,.300,-.65)]),sc([.044,.040,.034,.026,.015,.003]),'head',ridge=.10,nr=40,seg=14,pw=2.2)
-both(horn,hh([(.090,.055,-.05),(.128,.075,-.14),(.165,.075,-.24),(.190,.095,-.33)]),sc([.028,.023,.014,.002]),'head',ridge=.08,nr=22,seg=12)
-both(horn,hh([(.090,-.010,-.05),(.125,-.012,-.12),(.158,-.018,-.19),(.176,-.008,-.25)]),sc([.022,.018,.011,.002]),'head',ridge=.06,nr=16)
-both(horn,hh([(.080,-.075,-.04),(.108,-.095,-.10),(.130,-.105,-.16)]),sc([.018,.013,.002]),'head',nr=9)
-for i,(z,y,x,l) in enumerate(((.02,.118,.080,.05),(.075,.112,.090,.042),(.125,.104,.092,.034),(.175,.090,.084,.026))): both(horn,hh([(x,y-.012,z),(x+.012,y+l*.45,z-l*.35),(x+.014,y+l*.75,z-l*1.0)]),sc([.013,.009,.0015]),'head',nr=7,seg=8)   # brow
-for z,l in((.10,.030),(.17,.026),(.24,.022),(.31,.019),(.38,.017)): horn(hh([(0,.075-.09*(z-.10),z),(0,.075-.09*(z-.10)+l*.8,z-l*.4),(0,.075-.09*(z-.10)+l*1.1,z-l*1.1)]),sc([.013,.009,.0015]),'head',nr=6,seg=8)
+both(horn,hh([(.066,.085,-.03),(.100,.140,-.105),(.138,.200,-.195),(.158,.275,-.260),(.152,.355,-.285),(.128,.425,-.265)]),sc([.050,.046,.037,.027,.015,.002]),'head',ridge=.16,nr=34,seg=14,pw=2.2)
+for i,(z,y,x,l) in enumerate(((.00,.130,.090,.088),(.055,.130,.098,.080),(.108,.126,.100,.066),(.158,.112,.092,.050),(.205,.092,.080,.036))): both(horn,hh([(x,y-.012,z),(x+.012,y+l*.45,z-l*.35),(x+.014,y+l*.75,z-l*1.0)]),sc([.018,.012,.0015]),'head',nr=7,seg=8)   # brow
+for z,x,l in((.16,.045,.040),(.22,.040,.036),(.28,.036,.030),(.34,.032,.026)): both(horn,hh([(x,.088-.10*(z-.10),z),(x+.008,.088-.10*(z-.10)+l*.7,z-l*.5),(x+.010,.088-.10*(z-.10)+l,z-l*1.2)]),sc([.012,.008,.0015]),'head',nr=6,seg=7)
+for z,l in((.06,.062),(.11,.056),(.17,.048),(.24,.042),(.31,.036),(.38,.036)): horn(hh([(0,.075-.09*(z-.10),z),(0,.075-.09*(z-.10)+l*.8,z-l*.4),(0,.075-.09*(z-.10)+l*1.1,z-l*1.1)]),sc([.013,.009,.0015]),'head',nr=6,seg=8)
 jj=lambda P:[Jw(p) for p in P]
-both(horn,jj([(.055,-.135,.07),(.066,-.165,.035),(.070,-.185,-.01)]),sc([.015,.011,.002]),'jaw',nr=8); both(horn,jj([(.046,-.138,.17),(.053,-.165,.14),(.056,-.182,.10)]),sc([.013,.009,.002]),'jaw',nr=8); both(horn,jj([(.022,-.130,.40),(.025,-.165,.375),(.026,-.190,.335)]),sc([.013,.009,.002]),'jaw',nr=8)
+both(horn,jj([(.055,-.135,.07),(.066,-.165,.035),(.070,-.185,-.01)]),sc([.015,.011,.002]),'jaw',nr=8)
+for z,x,l in((.13,.052,.060),(.20,.046,.052),(.27,.038,.046),(.33,.031,.046),(.385,.022,.052)): both(horn,jj([(x,-.128,z),(x+.012,-.140-l*.5,z-l*.35),(x+.013,-.140-l*.95,z-l*.95)]),sc([.015,.010,.0015]),'jaw',nr=6,seg=7)
+horn(jj([(0,-.140,.43),(0,-.190,.452),(0,-.245,.440)]),sc([.024,.016,.002]),'jaw',nr=8,c1=(.10,.08,.06))
 # teeth
 IV=((.30,.21,.11),(.62,.54,.40)); lipU=lambda z:np.interp(z,[.09,.30,.44,.49],[.066,.050,.036,.014]); lipL=lambda z:np.interp(z,[.05,.20,.42,.455],[.066,.057,.033,.014])
 zu=np.r_[np.linspace(.115,.43,12),.465,.492]; lu=np.array([.018,.022,.026,.021,.034,.040,.026,.022,.030,.046,.060,.034,.036,.026])
@@ -70,27 +70,70 @@ SP,UP,TG,ss=d['SP'],d['UP'],d['TG'],d['ss']
 def topof(i):
     t=np.linspace(0,.6,240); q=SP[i]+UP[i]*t[:,None]; s=ds.many(q,*PK); return q[np.argmax(s>0)]
 iz=lambda z:int(np.argmin(np.abs(SP[:,2]-z)+(np.abs(SP[:,0]))))
-a=.22; seatA,seatB=ss[iz(-.02)],ss[iz(.80)]; end=ss[np.argmin(np.linalg.norm(SP-V(H((0,-.02,.03))),axis=1))]
+a=.10; seatA,seatB=ss[iz(-.02)],ss[iz(.98)]; end=ss[np.argmin(np.linalg.norm(SP-V(H((0,-.02,-.02))),axis=1))]
+BX=V([1.,0,0]); CS=dict(c0=(.034,.026,.020),c1=(.235,.170,.112),pw=1.25)
+def outof(c,dr,t1=.62):                                                 # where a ray from inside leaves the body
+    t=np.linspace(0,t1,200); s_=ds.many(c+dr*t[:,None],*PK); return c+dr*t[int(np.argmax(s_>0))]
+def spike(p,out,back_,l,r,w,bend=.5,seg=5,nr=4,**k):                    # one thorn: leaves the skin along out, bends towards back_
+    q=nrm(out*(1-bend)+back_*bend); e=nrm(out*(1-bend)*.45+back_*bend*1.3); horn([p-out*r*1.1,p+q*l*.36,p+q*l*.60+e*l*.12,p+q*l*.66+e*l*.40],[r,r*.74,r*.42,r*.04],w,seg=seg,nr=nr,raw=1,**{**CS,**k})
 while a<end:
-    i=int(np.searchsorted(ss,a)); i=min(i,len(ss)-1); h=np.interp(a,[0,.6,2.0,3.6,4.4,seatA,seatB,seatB+.5,end-.3,end],[.035,.055,.090,.150,.165,.12,.10,.165,.15,.09])
+    i=min(int(np.searchsorted(ss,a)),len(ss)-1); h=np.interp(a,[0,.5,2.0,3.6,4.4,seatA,seatB,seatB+.4,end-.3,end],[.10,.11,.135,.18,.20,.13,.12,.21,.27,.25])
     if not seatA<a<seatB:
-        p=topof(i); w=wt_at(p); tg,up=TG[i],UP[i]; h*=rg.uniform(.88,1.1); P=[p-up*.035,p+up*h*.45-tg*h*.18,p+up*h*.82-tg*h*.62,p+up*h*.92-tg*h*1.12]
-        o=horn(P,[h*.40,h*.31,h*.17,h*.015],w,seg=10,nr=9,flat=1,c0=(.022,.018,.017),c1=(.16,.105,.065),name='spine'); q=np.empty(len(o.data.vertices)*3); o.data.vertices.foreach_get('co',q); q=q.reshape(-1,3); q[:,0]*=.30; o.data.vertices.foreach_set('co',q.ravel())
-    a+=h*.92+.012
-# tail blade
-i=2; p=SP[i]
-for s in(1,-1): horn([p+V([0,0,.30]),p+V([s*.075,.0,.13]),p+V([s*.095,.02,-.06]),p+V([s*.02,.055,-.27])],[.012,.022,.016,.002],'tail8',nr=12,c0=(.022,.018,.017),c1=(.16,.105,.065))
+        p=topof(i); w=wt_at(p); tg,up=TG[i],UP[i]; h*=rg.uniform(.80,1.22); P=[p-up*.04,p+up*h*.40-tg*h*.16,p+up*h*.80-tg*h*.46,p+up*h*.98-tg*h*.86]
+        o=horn(P,[h*.36,h*.29,h*.15,h*.01],w,seg=6,nr=5,raw=1,name='spine',**CS); q=np.empty(len(o.data.vertices)*3); o.data.vertices.foreach_get('co',q); q=q.reshape(-1,3); q[:,0]*=.36; o.data.vertices.foreach_set('co',q.ravel())
+        for s_ in(1,-1):                                                # a lower row on each side, out of step
+            i2=min(i+7,len(ss)-1); dr=nrm(UP[i2]+BX*s_*rg.uniform(.55,.80)); p2=outof(SP[i2],dr); l=h*rg.uniform(.42,.62)
+            spike(p2,dr,-TG[i2],l,l*.21,wt_at(p2),.55)
+    a+=h*.66+.012
+# ---- the mane: rows of thorns round the neck, longest behind the skull
+nk0=int(np.argmin(np.linalg.norm(SP-V(ds.crv(ds.NECK,.40)[0]),axis=1))); nk1=int(np.argmin(np.linalg.norm(SP-V(ds.crv(ds.NECK,.97)[0]),axis=1))); row=0; i=nk1
+while i>nk0:
+    t=(i-nk0)/(nk1-nk0); L0=.12+.24*t; n_=6 if row%2 else 5; amax=math.radians(70+36*t)
+    for s_ in(1,-1):
+        for k in range(n_):
+            an=amax*(k+(.55 if row%2 else 1.05))/(n_+.55); an*=1+rg.uniform(-.05,.05); dr=nrm(UP[i]*math.cos(an)+BX*s_*math.sin(an)); p=outof(SP[i],dr); l=L0*(1-.42*(an/math.radians(108))**1.5)*rg.uniform(.74,1.2)
+            spike(p,dr,-TG[i],l,l*.115+.006,wt_at(p),.60,nr=5)
+    i-=int((.085+.035*(1-t))/(ss[1]-ss[0])); row+=1
+# ---- crown and cheeks: a fan of thorns swept back from the face
+hv=lambda a_,b_:nrm(V(H(tuple(a_+b_)))-V(H(tuple(a_)))); hb=hv(V([0,0,0]),V([0,0,-.1]))
+for z,l0,a0,a1,n_ in((.045,.075,62,128,5),(-.015,.125,20,136,8),(-.075,.185,10,138,9),(-.130,.225,6,132,8)):
+    for s_ in(1,-1):
+        for k in range(n_):
+            an=math.radians(a0+(a1-a0)*(k+rg.uniform(-.12,.12))/(n_-1)); c_=V([0,.0,z]); d2=V([s_*math.sin(an),math.cos(an),0]); g_=V(H(tuple(c_))); dr=hv(c_,d2*.1); p=outof(g_,dr,.5); l=l0*HS*rg.uniform(.78,1.15)*(1.12 if 60<math.degrees(an)<115 else .85)
+            if .10<p[1]-g_[1] and z<-.09 and math.degrees(an)<42: l*=.8
+            spike(p,dr,hb,l,l*.085+.0085,'head',.56,seg=6,nr=5)
+# ---- rough plates: small thorns on shoulders, thighs, forelegs and neck, so the outline is never smooth
+smp=[]; Fv=d['p'][d['f']]; fa=np.linalg.norm(np.cross(Fv[:,1]-Fv[:,0],Fv[:,2]-Fv[:,0]),axis=1); fc_=Fv.mean(1); fn_=nrm(np.cross(Fv[:,1]-Fv[:,0],Fv[:,2]-Fv[:,0])); fw_=d['W'][d['f'][:,0]]; ix0={n:i for i,n in enumerate(NAMES)}
+col=lambda *n:sum(fw_[:,ix0[k]] for k in n); lm=lambda *n:col(*[k+s_ for k in n for s_ in 'LR'])
+want=np.clip(lm('hu')*1.0+lm('fu')*.9+lm('hl','fl')*.8+lm('wa')*.45+lm('wb')*.5+col('neck1','neck2','neck3','neck4')*.45+col('chest')*.5+col('root','tail1','tail2','tail3')*.45,0,1)
+outw=np.where(lm('hu','fu','hl','fl')>.5,np.sign(fc_[:,0])*fn_[:,0]-fn_[:,2]*.35,fn_[:,1]*.9+.25); want*=np.clip(outw*1.6,0,1); seatz=(np.abs(fc_[:,2]-.30)<.62)&(fc_[:,1]>1.05)&(np.abs(fc_[:,0])<.62); want[seatz]=0
+rs=np.random.default_rng(11); pk=rs.choice(len(fa),6000,p=want*fa/(want*fa).sum()); keep=[]
+for t in pk:
+    q=fc_[t]; r=.085 if len(keep)<400 else 9
+    if all(np.sum((q-fc_[k])**2)>r*r for k in keep): keep.append(t)
+    if len(keep)>=300: break
+for t in keep:
+    q=fc_[t]; nn_=fn_[t]; bk=V([0,-1.,-.35]) if lm('hu','fu','hl','fl')[t]>.5 else V([0,-.1,-1.]); bk=nrm(bk-nn_*bk.dot(nn_)); l=rs.uniform(.045,.085); spike(q,nn_,bk,l,l*.42,wt_at(q),.62,seg=4,nr=3,c0=(.040,.033,.027),c1=(.16,.125,.09))
+print('plates',len(keep))
+# ---- tail end: a burst of long thorns
+for i_,l0 in((2,.30),(18,.30),(36,.27),(56,.22),(78,.17)):
+    p0=SP[i_]
+    for k in range(5):
+        an=math.radians(-100+50*k+(25 if i_ in(18,56) else 0)); dr=nrm(UP[i_]*math.cos(an)+BX*math.sin(an)); p=outof(p0,dr,.2); l=l0*rg.uniform(.8,1.2); spike(p,dr,-TG[i_],l,l*.085+.004,wt_at(p),.62,nr=5)
 # ---- eyes
 (ex,ey,ez),er=K['EYE']; 
 for s in(1,-1):
-    look=nrm(V([1.,.02,.42])); a1=nrm(np.cross(V([0,1.,0]),look)); a2=np.cross(look,a1); th=np.r_[np.linspace(0,.95,26),np.linspace(1.05,math.pi,9)]; vs=[];cs=[]; M=26 if LITE else 40
+    look=nrm(V([1.,.02,.42])); a1=nrm(np.cross(V([0,1.,0]),look)); a2=np.cross(look,a1); th=np.r_[np.linspace(0,.95,20),np.linspace(1.05,1.7,3)]; vs=[];cs=[]; M=18 if LITE else 40
     for t in th:
         for j in range(M):
             c=2*math.pi*j/M; x,y=math.sin(t)*math.cos(c),math.sin(t)*math.sin(c); q=look*math.cos(t)+a1*x+a2*y; e=V([ex,ey,ez])+q*er*(1+.03*math.exp(-(t/.5)**2)); g=H(tuple(e)); vs.append((g[0]*s,g[1],g[2]))
             slit=abs(x)/(.115*math.sqrt(max(1-(y/.70)**2,1e-4))) if abs(y)<.70 else 9; rr=t/.92; fib=.75+.5*abs(math.sin(c*13)+.5*math.sin(c*29+1))*.6
-            C=V([1.0,.42,.03])*(1-rr)+V([.62,.10,.008])*rr; C=C*fib if rr<1 else V([.05,.02,.015]); C=C*(.25 if .88<rr<1 else 1); C=V([.002,.002,.002]) if slit<1 else C; cs.append(C)
+            C=V([1.0,.30,.02])*(1-rr)+V([.62,.06,.006])*rr; C=C*fib if rr<1 else V([.05,.02,.015]); C=C*(.25 if .88<rr<1 else 1); C=V([.002,.002,.002]) if slit<1 else C; cs.append(C)
     fs=grid_faces(len(th),M,True); o=obj('eye',vs,fs if s<0 else [q[::-1] for q in fs],EYE); colour(o,np.array(cs)); weights(o,'head'); parts.append(o)
 N,L,p_=nodes(EYE); a=next(n for n in N if n.type=='VERTEX_COLOR'); L.new(a.outputs[0],p_.inputs['Emission Color']); p_.inputs['Emission Strength'].default_value=.55
+# ---- claws at the wing fingers' ends
+for k,c in K['FC'].items():
+    e=c[-1]; dr=nrm(c[-1]-c[-3]); both(horn,[e-dr*.06,e+dr*.07,e+dr*.15+V([0,-.025,0]),e+dr*.20+V([0,-.085,0])],[.0195,.025,.016,.0015],f'f{k}bL',nr=9,seg=8,c0=(.035,.029,.025),c1=(.13,.105,.08),name='claw')
 # ---- wing skin
 F=ds.FING; fc={k:ds.crv(F[k],np.linspace(0,1,41)) for k in F}; SH,EL,WR=[V(ds.L[n][0]) for n in('wa','wb','wc')]; ix={n:i for i,n in enumerate(NAMES)}
 def bodyline(t):                                                        # where the wing skin meets the flank
@@ -105,25 +148,26 @@ def wrow(*pairs):
 sm=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
 def fw(k,u): t=float(sm(.38,.62,u)); return wrow((f'f{k}aL',1-t),(f'f{k}bL',t))
 PH=iter(range(99))
-def panel(A,Bc,wA,wB,nu,nv,sag,scal,base=None,pl=5):
-    u=np.linspace(0,1,nu); v_=np.linspace(0,1,nv); P=np.zeros((nu,nv,3)); W=np.zeros((nu,nv,len(NAMES))); r_=np.random.default_rng(40+next(PH)); f1,f2,f3=r_.uniform(0,6.28,3); wid=np.linalg.norm(A(1)-Bc(1))
+def panel(A,Bc,wA,wB,nu,nv,sag,scal,base=None,pl=5,tears=5):
+    r_=np.random.default_rng(40+next(PH)); f1,f2,f3=r_.uniform(0,6.28,3); nk_=int(tears); tv=(np.arange(nk_)+r_.uniform(.25,.75,nk_))/nk_*.84+.08; td=r_.uniform(.022,.06,nk_); td[r_.integers(nk_)]=.15; tw=.006+td*.13
+    u=np.r_[np.linspace(0,.88,nu-4),.925,.955,.98,1]; v_=np.linspace(0,1,nv); v_=np.sort(np.r_[v_[[min(abs(v-tv))>.022 for v in v_]],tv-tw,tv,tv+tw*r_.uniform(.7,2.2,nk_)]); nv=len(v_); P=np.zeros((nu,nv,3)); W=np.zeros((nu,nv,len(NAMES))); wid=np.linalg.norm(A(1)-Bc(1)); tip=.985
     for i,uu in enumerate(u):
         for j,vv in enumerate(v_):
-            sk=vv+.10*math.sin(math.pi*vv)*math.sin(f3); edge=scal*math.sin(math.pi*sk)**.75+.012*math.sin(vv*17+f1)*math.sin(math.pi*vv)+.008*math.sin(vv*41+f2)*math.sin(math.pi*vv); q=uu*(1-edge*uu**2.2); a=A(q); b=Bc(q); p=lerp(a,b,vv)
+            sk=vv+.10*math.sin(math.pi*vv)*math.sin(f3); edge=scal*math.sin(math.pi*sk)**1.4+.012*math.sin(vv*17+f1)*math.sin(math.pi*vv)+.008*math.sin(vv*41+f2)*math.sin(math.pi*vv); tear=max(0.,float((td*np.clip(1-np.abs(vv-tv)/tw,0,1)).max())) if nk_ else 0; q=uu*(1-edge*uu**2.2)*tip-tear*uu**14; a=A(q); b=Bc(q); p=lerp(a,b,vv)
             if base is not None: p=p+(base(vv)-lerp(A(0),Bc(0),vv))*(1-uu)**2
             s1=math.sin(math.pi*vv); lw=np.linalg.norm(a-b); fold=math.sin(vv*math.pi*2*pl+1.2*math.sin(uu*5+f1)+f2)*s1**.6
             p=p+V([0,1.,0])*(sag*1.15*s1**.85*min(lw/wid+.15,1.1)*(1-.55*uu**5)+fold*(.004+.016*lw)*math.exp(-((uu-.30)/.38)**2)+.018*lw*math.sin(uu*9+vv*4+f3)*s1); P[i,j]=p; W[i,j]=(wA(q)*(1-vv)+wB(q)*vv)
     return P,W
 at=lambda c:(lambda t:np.array([np.interp(t,np.linspace(0,1,len(c)),c[:,i]) for i in range(3)]))
-G={k:at(fc[k]) for k in fc}; vl=at(ds.crv([tuple(EL),(1.10,1.84,-1.05),(1.02,1.60,-1.95)],np.linspace(0,1,41))); bl=at(bodyline(np.linspace(0,1,41)))
+G={k:at(fc[k]) for k in fc}; vl=at(ds.crv([tuple(EL),(1.08,1.84,-1.12),(.98,1.58,-2.16)],np.linspace(0,1,41))); bl=at(bodyline(np.linspace(0,1,41)))
 wv_=lambda u:wrow(('wbL',.45*(1-u)),('waL',.55*(1-u)+.38*u),('f4aL',.17*u),('f4bL',.15*u),('root',.30*u))
 def wbd(u): t=float(sm(.25,.75,u)); return wrow(('chest',(1-t)),('spine',t*(1-t)*1.5),('root',t))
-NU,NV=(30,17) if LITE else (44,25)
-PN=[panel(G[1],G[2],lambda u:fw(1,u),lambda u:fw(2,u),NU,NV,.15,.21,pl=5),panel(G[2],G[3],lambda u:fw(2,u),lambda u:fw(3,u),NU,NV,.17,.18,pl=5),panel(G[3],G[4],lambda u:fw(3,u),lambda u:fw(4,u),NU,NV,.18,.15,pl=5),
- panel(G[4],vl,lambda u:fw(4,u),wv_,NU,NV-2,.16,.13,base=lambda t:lerp(WR,EL,t),pl=6),panel(vl,bl,wv_,wbd,NU,NV,.17,.11,base=lambda t:lerp(EL,SH+V([-.05,-.03,-.05]),t),pl=6)]
+NU,NV=(22,13) if LITE else (44,25)
+PN=[panel(G[1],G[2],lambda u:fw(1,u),lambda u:fw(2,u),NU,NV,.15,.27,pl=5),panel(G[2],G[3],lambda u:fw(2,u),lambda u:fw(3,u),NU,NV,.17,.25,pl=5),panel(G[3],G[4],lambda u:fw(3,u),lambda u:fw(4,u),NU,NV,.18,.22,pl=5),
+ panel(G[4],vl,lambda u:fw(4,u),wv_,NU,NV-2,.16,.18,base=lambda t:lerp(WR,EL,t),pl=6),panel(vl,bl,wv_,wbd,NU,NV,.17,.16,base=lambda t:lerp(EL,SH+V([-.05,-.03,-.05]),t),pl=6)]
 fr=ds.crv([tuple(WR),(1.35,2.03,.44),(.60,1.84,.34),(.22,1.70,.36)],np.linspace(0,1,24)); arm=np.array([lerp(WR,EL,t*2) if t<.5 else lerp(EL,SH,t*2-1) for t in np.linspace(0,1,24)]); PP=np.stack([lerp(fr,arm,t)+V([0,.03,0])*math.sin(math.pi*t) for t in np.linspace(0,1,8)]); WP=np.zeros((8,24,len(NAMES)))
 for j,t in enumerate(np.linspace(0,1,24)): WP[:,j]=wrow(('wbL',float(1-sm(.40,.60,t))),('waL',float(sm(.40,.60,t))*(1-float(sm(.85,1,t))*.6)),('chest',float(sm(.85,1,t))*.6))
-PN.append((PP,WP)); lo=V([.05,-2.65]); size=V([5.0,3.75])
+PN.append((PP,WP)); lo=V([.05,-3.05]); size=V([5.0,4.15])
 vs=[];fs=[];ws=[]
 for P,W in PN:
     n,m=P.shape[:2]; b=len(vs); vs+=list(P.reshape(-1,3)); ws+=list(W.reshape(-1,len(NAMES))); fs+=[tuple(b+i for i in q) for q in grid_faces(n,m,False)]
@@ -171,7 +215,7 @@ def noise(s_,o=4):
     return r_/(1-.5**o)
 def mx(C,col,t): t=np.clip(t,0,1)[...,None]; return C*(1-t)+np.array(col,'f4')*t
 n1,n2,n3=noise(6),noise(70),noise(500,3); mott=np.clip((noise(26,3)-.50)*6,0,1)
-C=np.array([.066,.024,.018],'f4')*(.45+1.1*n1)[...,None]*(.70+.6*n2)[...,None]*(.8+.4*n3)[...,None]; C=mx(C,(.030,.014,.013),mott*.55); C=mx(C,(.022,.007,.008),VE*.95); C=mx(C,(.105,.045,.032),FB*.28*(1-VE)); C=mx(C,(.016,.0135,.0135),BO*1.25+BW*.45); C=mx(C,(.020,.012,.011),RM*.9+PT*.30)
+C=np.array([.215,.066,.030],'f4')*(.45+1.1*n1)[...,None]*(.70+.6*n2)[...,None]*(.8+.4*n3)[...,None]; C=mx(C,(.085,.028,.018),mott*.60); C=mx(C,(.150,.028,.012),VE*.80); C=mx(C,(.290,.115,.060),FB*.28*(1-VE)); C=mx(C,(.034,.028,.025),BO*1.25+BW*.62); C=mx(C,(.050,.022,.016),RM*.9+PT*.30)
 HT=VS*.0036+VE*.0010+FB*.0016+PT*.0048+RM*.0035+BO*.011+n2*.0030+n3*.0016; mp=size[0]/TW; gx=(np.roll(HT,-1,1)-np.roll(HT,1,1))/2/mp; gy=-(np.roll(HT,-1,0)-np.roll(HT,1,0))/2/(size[1]/TW); NM=np.stack([-gx,-gy,np.ones_like(gx)],-1); NM/=np.linalg.norm(NM,axis=-1,keepdims=True)
 srgb=lambda a:np.where(a<=.0031308,a*12.92,1.055*np.clip(a,0,None)**(1/2.4)-.055); sv=lambda a,n:Image.fromarray((np.clip(a,0,1)*255+.5).astype('u1')).save(OUT+n)
 sv(srgb(C),'wing_col.png'); sv(NM*.5+.5,'wing_nrm.png'); thin=np.clip(1-BO*1.4-BW*.55-VE*.55-RM*.5-PT*.22-mott*.22+FB*.10,0,1)*(.75+.5*n1)
@@ -195,9 +239,9 @@ def sheet(name,zz,aa,th,m,col,prof=None):
     for i in range(len(rim)): a,b=rim[i],rim[(i+1)%len(rim)]; fs.append((a,b,b+n,a+n))
     o=obj(name,vs,fs,m); bpy.context.view_layer.objects.active=o; o.select_set(True); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT'); o.select_set(False)
     colour(o,V(col)*rg.uniform(.8,1.2,(len(vs),1))) if m is LEA else None; weights(o,np.array([wt_at(p) for p in vs])*0+wrow(('chest',1.))); parts.append(o); return o
-Z=np.linspace(.17,.68,22); Aa=np.linspace(-1.0,1.0,27); seat=lambda z,a:(.075*sm(.56,.66,z)*(1-sm(.0,.55,abs(a)))+.095*(1-sm(.18,.29,z))*(1-sm(.0,.75,abs(a)))+.018)
-sheet('saddle_pad',np.linspace(.13,.71,20),np.linspace(-1.22,1.22,27),.014,LEA,(.055,.018,.014)); sheet('saddle_seat',Z,Aa,.018,LEA,(.040,.020,.011),seat)
-sheet('girth',np.linspace(-.17,-.10,4),np.linspace(-math.pi,math.pi,64),.013,LEA,(.028,.015,.009)); sheet('girth2',np.linspace(.235,.285,4),np.linspace(-math.pi,math.pi,64),.016,LEA,(.028,.015,.009))
+Z=np.linspace(.17,.68,16); Aa=np.linspace(-1.0,1.0,19); seat=lambda z,a:(.075*sm(.56,.66,z)*(1-sm(.0,.55,abs(a)))+.095*(1-sm(.18,.29,z))*(1-sm(.0,.75,abs(a)))+.018)
+sheet('saddle_pad',np.linspace(.13,.71,10),np.linspace(-1.22,1.22,19),.014,LEA,(.055,.018,.014)); sheet('saddle_seat',Z,Aa,.018,LEA,(.040,.020,.011),seat)
+sheet('girth',np.linspace(-.17,-.10,4),np.linspace(-math.pi,math.pi,40),.013,LEA,(.028,.015,.009)); sheet('girth2',np.linspace(.235,.285,4),np.linspace(-math.pi,math.pi,40),.016,LEA,(.028,.015,.009))
 for s in(1,-1):
     o=sheet('strap',np.linspace(-.13,.24,14),np.linspace(s*.92,s*1.03,3),.016,LEA,(.028,.015,.009))
     a=skinpt(.40,s*.98,.03); a[0]+=s*.015; q=V([s*.505,1.44,.46]); o=tube('stirrup_strap',[a,a+(q-a)*.5+V([s*.012,0,0]),q],.011,LEA,8,2.0); colour(o,(.028,.015,.009)); weights(o,'chest'); parts.append(o)

@@ -31,7 +31,7 @@ def ring(c,rx,rz,th,ex=1.0,ridge=0,rw=.3,ty=0,tx=0,axis='y',wave=0):
     if axis=='y': P=np.stack([a,h,b],-1)
     else: P=np.stack([a,b,h],-1)         # loft along z, theta 0 = up
     return c+P
-def tube(name,pts,rad,material,seg=8,flat=1.0):
+def tube(name,pts,rad,material,seg=8,flat=1.0,base=True):
     pts=np.asarray(pts,float); n=len(pts); rad=np.broadcast_to(rad,(n,)); vs=[]
     T=np.gradient(pts,axis=0); T/=np.linalg.norm(T,axis=1)[:,None]+1e-9
     up=V([0,1,0.]) if abs(T[0][1])<.9 else V([1.,0,0]); u=np.cross(T[0],up); u/=np.linalg.norm(u)
@@ -39,7 +39,7 @@ def tube(name,pts,rad,material,seg=8,flat=1.0):
         u=u-T[i]*u.dot(T[i]); u/=np.linalg.norm(u)+1e-9; w=np.cross(T[i],u)
         for j in range(seg):
             a=2*math.pi*j/seg; vs.append(pts[i]+rad[i]*(math.cos(a)*u+math.sin(a)*w*flat))
-    f=grid_faces(n,seg,True); f.append(tuple(range(seg))[::-1]); f.append(tuple((n-1)*seg+j for j in range(seg)))
+    f=grid_faces(n,seg,True); base and f.append(tuple(range(seg))[::-1]); f.append(tuple((n-1)*seg+j for j in range(seg)))
     return obj(name,vs,f,material)
 def apply(o):
     dg=bpy.context.evaluated_depsgraph_get(); me=bpy.data.meshes.new_from_object(o.evaluated_get(dg)); o.modifiers.clear(); o.data=me; return o
