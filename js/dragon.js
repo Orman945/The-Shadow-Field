@@ -15,6 +15,7 @@ const WALK = { hL: 0, fL: .25, hR: .5, fR: .75 }, RUN = { hL: 0, hR: .14, fL: .5
 const SEAT = V(0, 1.613, .33), STIRRUP = V(.505, 1.128, .46), HORN = V(0, 1.86, .62), MOUTH = V(0, -.10, .47);
 const CEILING = 95;
 
+const TAIL = [.60, .52, .42, .34, .26, .20, .15]; // how high the middle of the tail stays above the ground, joint by joint
 export class Dragon {
   constructor(scene, gltf, audio) {
     this.scene = scene; this.audio = audio; this.root = new THREE.Group(); scene.add(this.root); this.root.add(gltf.scene); this.b = {}; this.bind = {}; this.glow = { value: .16 };
@@ -35,7 +36,7 @@ export class Dragon {
     m.customProgramCacheKey = () => 'dragonwing';
   }
   reset(x, z, yaw) {
-    this.pos.set(x, heightAt(x, z), z); this.vel.set(0, 0, 0); this.yaw = yaw; this.speed = 0; this.vy = 0; this.h = 0; this.air = false; this.crouch = 0; this.fly = 0; this.turn = 0; this.pitch = 0; this.roll = 0; this.phase = 0; this.beat = 0; this.power = 0; this.t = 0; this.fire = 0; this.jaw = 0; this.ay = 0; this.ap = 0; this.spread = 0; this.tail = Array(8).fill(0); this.tailP = Array(8).fill(0);
+    this.pos.set(x, heightAt(x, z), z); this.vel.set(0, 0, 0); this.yaw = yaw; this.speed = 0; this.vy = 0; this.h = 0; this.air = false; this.crouch = 0; this.fly = 0; this.turn = 0; this.pitch = 0; this.roll = 0; this.phase = 0; this.beat = 0; this.power = 0; this.t = 0; this.fire = 0; this.jaw = 0; this.ay = 0; this.ap = 0; this.spread = 0; this.tail = Array(8).fill(0); this.tailP = Array(8).fill(0); this.tailG = Array(8).fill(0); this.sway = 0;
     this.ctl = { yaw, speed: 0, lift: 0, fire: false, aim: null }; this.goal = null; this.launch = 0; this.ridden = false; this.fold = 1; this.gp = 0; this.gr = 0;
   }
   // ---- where things on his back are now (point given in the model's own rest pose)
@@ -107,8 +108,10 @@ export class Dragon {
     this.set('neck1', mix(-3 - run * -10 + gal * 4, 15) + p * .10 + idle * .5 - wave * 4, a * .12); this.set('neck2', mix(run * 9, 15) + p * .14 - gal * 3, a * .16); this.set('neck3', mix(3 + run * 4, 8) + p * .16 + idle * .4, a * .19); this.set('neck4', mix(0, -8) + p * .16 - wave * -4, a * .19); this.set('neck5', mix(3 - run * 6, -16) + p * .14, a * .17); this.set('head', 0); L.updateMatrixWorld(true);
     { const want = L.quaternion.clone(); const e = new THREE.Euler().setFromQuaternion(want, 'YXZ'); const lvl = Q().setFromEuler(new THREE.Euler((e.x * .35 + .05 + idle * .01) * (1 - this.lock) + this.ap + kick * .01, this.yaw + this.ay, e.z * .35, 'YXZ')); B.head.quaternion.copy(B.neck5.getWorldQuaternion(Q()).invert().multiply(lvl)); } this.set('jaw', -22 + this.jaw * 33 + kick * 2 + (1 - this.jaw) * Math.max(0, br) * 1.5);
     // ---- tail: every joint follows the one before it, a little later
-    let py = clamp(-this.turn * 13, -20, 20), pp = clamp(this.vy * 1.4, -9, 9) * fly; for (let i = 0; i < 8; i++) { const k = damp(9 - i * .75, dt); this.tail[i] = lerp(this.tail[i], py, k); this.tailP[i] = lerp(this.tailP[i], pp, k); py = this.tail[i]; pp = this.tailP[i]; const q = Math.sin(T * lerp(1.0, 1.9, go) - i * .62) * (gd * lerp(3.4, 4.5, go) + fly * 2.2) * (.4 + i * .12), w = Math.sin(ph - .8 - i * .55) * P * fly * 5; this.set('tail' + (i + 1), [-1, -6, -3, 0, 2, 2, 0, 0][i] * fly + this.tailP[i] + w - run * gd * [6, 4, 1, 0, -2, -3, -2, 0][i], this.tail[i] * .75 + q); }
+    this.sway += dt * lerp(1.0, 1.9, go); let py = clamp(-this.turn * 13, -20, 20), pp = clamp(this.vy * 1.4, -9, 9) * fly; for (let i = 0; i < 8; i++) { const k = damp(9 - i * .75, dt); this.tail[i] = lerp(this.tail[i], py, k); this.tailP[i] = lerp(this.tailP[i], pp, k); py = this.tail[i]; pp = this.tailP[i]; const q = Math.sin(this.sway - i * .62) * (gd * lerp(3.4, 4.5, go) + fly * 2.2) * (.4 + i * .12), w = Math.sin(ph - .8 - i * .55) * P * fly * 5; this.set('tail' + (i + 1), [-1, -6, -3, 0, 2, 2, 0, 0][i] * fly + this.tailP[i] + w - run * gd * [6, 4, 1, 0, -2, -3, -2, 0][i], this.tail[i] * .75 + q); }
     L.updateMatrixWorld(true);
+    // it lies along the ground and never sinks into it: a joint whose next one would be too low is bent up, the ones after it bend back
+    if (this.h < 4) { const c = V(); for (let i = 1; i < 8; i++) { const j = this.b['tail' + i]; this.b['tail' + (i + 1)].getWorldPosition(c); const need = heightAt(c.x, c.z) + TAIL[i - 1] - c.y, up = clamp(Math.atan2(need, .55) / D2R, -16, 26); this.tailG[i] = lerp(this.tailG[i], Math.max(0, (this.tailG[i]) + up * .3), damp(11, dt)); if (this.tailG[i] > .01) { j.rotation.x += this.tailG[i] * D2R; j.updateMatrixWorld(true); } } } else this.tailG.fill(0);
     // ---- legs: tucked in flight; on the ground the feet stay where they step
     this.step = null; const trail = smooth(0, 1, fly), lag = -wave * 5; for (const k in FOOT) { const n = FOOT[k]; for (const j of n) { const e = LEGS[j]; this.set(j, e[0] * trail + (j[1] === 'u' || j[1] === 'l' ? lag : 0), 0, 0); } }
     const gw = this.air ? 1 - smooth(.05, 1.5, this.h) : 1; if (gw > .002) {
