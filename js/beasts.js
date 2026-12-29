@@ -20,10 +20,10 @@ vO=position; vThin=step(uTop,position.y); float amp=1.-vThin*.9; float wn=textur
 vec3 on=normalize(objectNormal); transformed+=on*((wn-.42)*.10+(wf-.5)*.07)*amp; transformed.y+=amp*max(wf-.55,0.)*.30*smoothstep(.0,.6,on.y);
 transformed+=on*uDis*(.05+wn*.30)+vec3((wf-.5)*.8,wn*1.1,(wn-.5)*.8)*uDis*uDis; vSN=normalMatrix*on;`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nvVP=-mvPosition.xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime,uDis,uSeed; uniform sampler2D uNoise; varying vec3 vO,vSN,vVP; varying float vThin;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime,uDis,uSeed,uFar; uniform sampler2D uNoise; varying vec3 vO,vSN,vVP; varying float vThin;')
       .replace('#include <opaque_fragment>', `float rim=1.-abs(dot(normalize(vSN),normalize(vVP)));
 float a=texture2D(uNoise,vO.zy*1.3+vec2(uSeed,-uTime*.18)+vO.x*.4).g, b=texture2D(uNoise,vO.zy*3.7+vec2(-uTime*.12,-uTime*.45)+vO.x).b; float n=a*.6+b*.4;
-if(rim>.70+n*.42+vThin) discard; float dn=texture2D(uNoise,vO.zy*1.1+vO.x*.7+uSeed).g*.62+b*.38; float dd=dn-uDis*1.08; if(uDis>.001&&dd<0.) discard;
+if(rim>.70+n*.42+vThin) discard; float dn=texture2D(uNoise,vO.zy*1.1+vO.x*.7+uSeed).g*.62+b*.38; if(uFar>.001&&dn<uFar*1.05) discard; float dd=dn-uDis*1.08; if(uDis>.001&&dd<0.) discard;
 outgoingLight=vec3(.0035,.0035,.006)+vec3(.046,.050,.068)*pow(rim,2.)*n*2.; if(uDis>.001) outgoingLight+=vec3(.55,.66,1.0)*smoothstep(.045,.0,dd)*max(0.,1.-uDis*1.35)*1.5;
 #include <opaque_fragment>`);
   };
@@ -35,13 +35,15 @@ export class Beasts {
     if (kind === 'king') return this.king.arrive(x, z);
     const k = KINDS[kind]; let b = (this.pool[kind] ??= []).pop();
     if (!b) {
-      const o = clone(this.models[kind].scene), u = { uDis: { value: 1 }, uSeed: { value: Math.random() * 9 }, uTop: { value: kind === 'stag' ? 1.80 : 99 } }, mat = shadowMaterial(u), eye = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.1, .7), fog: false }), bones = {}; eye.onBeforeCompile = q => { q.vertexShader = q.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\ntransformed+=normalize(objectNormal)*.016;'); };
+      const o = clone(this.models[kind].scene), u = { uFar: { value: 0 }, uDis: { value: 1 }, uSeed: { value: Math.random() * 9 }, uTop: { value: kind === 'stag' ? 1.80 : 99 } }, mat = shadowMaterial(u), eye = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.1, .7), fog: false }), bones = {}; eye.onBeforeCompile = q => { q.vertexShader = q.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\ntransformed+=normalize(objectNormal)*.016;'); };
       o.traverse(m => { if (m.isMesh) { m.material = m.material.name === 'eye' ? eye : mat; m.castShadow = m.material === mat; m.frustumCulled = false; } if (m.isBone) bones[m.name] = m; });
       b = { kind, k, o, u, eye, bones, bind: {}, pos: V(), vel: V(), up: V(0, 1, 0), q: new THREE.Quaternion() }; for (const n in bones) b.bind[n] = bones[n].position.clone(); o.scale.setScalar(k.size);
     }
     Object.assign(b, { yaw: 0, state: 'form', t: 0, phase: Math.random(), move: 0, dead: false, bit: false, crouch: 0, rear: 0, jaw: 0, side: Math.random() < .5 ? 1 : -1, cool: .6 + Math.random() * 2, smoke: 0, orbit: k.orbit * (.85 + Math.random() * .4), headY: 0, turn: 0, vy: 0, hop: 0, spin: 0 });
-    b.pos.set(x, heightAt(x, z), z); b.vel.set(0, 0, 0); b.u.uDis.value = 1; this.scene.add(b.o); this.list.push(b); this.fx.burst(b.pos.clone().add(V(0, .6, 0)), 9, .7, .26); return b;
+    b.pos.set(x, heightAt(x, z), z); b.vel.set(0, 0, 0); b.u.uDis.value = 1; this.scene.add(b.o); this.list.push(b); this.fx.burst(b.pos.clone().add(V(0, .6, 0)), 9, .7, .26); this.born?.(b); return b;
   }
+  // Far away they thin out into the haze. They still live, hunt and find their way there: only the picture leaves them out
+  show(hero, eye, far) { for (const b of this.list) { if (b.king) continue; const d = Math.min(b.pos.distanceTo(hero), b.pos.distanceTo(eye)), f = b.u.uFar.value = clamp((d / far - .82) / .18, 0, 1); b.o.visible = f < 1; b.eye.visible = f < .5; } }
   clear() { for (const b of this.list) { if (b.king) { b.leave(); continue; } this.scene.remove(b.o); this.pool[b.kind].push(b); } this.list.length = 0; }
   get alive() { return this.list.filter(b => !b.dead).length; }
   kill(b, dir) {
@@ -74,7 +76,7 @@ export class Beasts {
         for (const c of this.list) if (c !== b && !c.dead) { const dx = b.pos.x - c.pos.x, dz = b.pos.z - c.pos.z, d = Math.hypot(dx, dz); if (d < 2.2 && d > .01) { want.x += dx / d * (2.2 - d) * .8; want.z += dz / d * (2.2 - d) * .8; } }
         let dy = Math.atan2(Math.sin(face - b.yaw), Math.cos(face - b.yaw)); const rate = b.state === 'lunge' ? 2 : b.state === 'wind' ? 5 : 3.6; b.turn = clamp(dy * 4, -rate, rate); b.yaw += b.turn * dt; const kv = 1 - Math.exp(-dt * (b.state === 'lunge' ? 14 : 5)); b.vel.lerp(want.multiplyScalar(speed), kv);
         b.pos.addScaledVector(b.vel, dt); this.world.collide(b.pos, .5); const mind = high ? 0 : .55 + k.reach * .25 + G * .8; const hx = b.pos.x - hero.pos.x, hz = b.pos.z - hero.pos.z, hd = Math.hypot(hx, hz); if (hd < mind && hd > .01) { b.pos.x = hero.pos.x + hx / hd * mind; b.pos.z = hero.pos.z + hz / hd * mind; }
-        b.smoke += dt * (6 + b.vel.length() * 1.6); while (b.smoke > 1) { b.smoke--; const h = k.hits[Math.random() * k.hits.length | 0], p = b.bones[h[0]].getWorldPosition(V()); p.x += (Math.random() - .5) * .4; p.y += .1 + Math.random() * .35; p.z += (Math.random() - .5) * .4; this.fx.puff(p, V(b.vel.x * .25, .35 + Math.random() * .4, b.vel.z * .25), .10 + Math.random() * .16, .7 + Math.random() * .6, .30); }
+        b.smoke = b.o.visible ? b.smoke + dt * (6 + b.vel.length() * 1.6) : 0; while (b.smoke > 1) { b.smoke--; const h = k.hits[Math.random() * k.hits.length | 0], p = b.bones[h[0]].getWorldPosition(V()); p.x += (Math.random() - .5) * .4; p.y += .1 + Math.random() * .35; p.z += (Math.random() - .5) * .4; this.fx.puff(p, V(b.vel.x * .25, .35 + Math.random() * .4, b.vel.z * .25), .10 + Math.random() * .16, .7 + Math.random() * .6, .30); }
       } else b.pos.addScaledVector(b.vel, dt * (1 - clamp(b.t, 0, 1)));
       this.pose(b, dt);
     }

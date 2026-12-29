@@ -42,6 +42,10 @@ Then open http://localhost:8000. Opening `index.html` by double click does not w
 
 `js/picture.js` finishes every frame: soft shade in corners, sunbeams, glow, colour and film curve. The land in `js/world.js` draws only the grass, trees and rocks that the camera sees or that throw a shadow into view. The four quality levels are the table in `applyQuality` in `js/main.js`; on "Automatic" the game starts at the best one and steps down (`RUNGS`) when frames take longer than about 20 ms.
 
+View distance (pause panel) is the table `VIEWS` in `js/world.js`: how far grass, detailed trees and shadow animals are drawn, in metres. Land, mountains, trees, rocks and buildings are drawn to the horizon at every level, and animals live and hunt at any distance, drawn or not.
+
+`js/hidden.js` skips what stands behind the castle walls or inside the mountain. `js/lean.js` makes lighter copies of the models while the menu is open and draws them where the difference is smaller than a pixel, and for shadows; new models get this by themselves. Set `game.world.hidden.off = true` or `game.lean.on = false` in the browser console to compare.
+
 ## What is where
 
 - `index.html`: the page, menus and styling
@@ -52,6 +56,7 @@ Then open http://localhost:8000. Opening `index.html` by double click does not w
 ## Third-party parts
 
 - [three.js](https://github.com/mrdoob/three.js), MIT, see `licenses/three.js.txt`
+- [meshoptimizer](https://github.com/zeux/meshoptimizer), which makes the lighter models, MIT, see `licenses/meshoptimizer.txt`
 - [recast-navigation-js](https://github.com/isaac-mason/recast-navigation-js), MIT, with [Recast Navigation](https://github.com/recastnavigation/recastnavigation), zlib, see `licenses/recast.txt`
 - Trees generated with [ez-tree](https://github.com/dgreenheck/ez-tree), MIT, see `licenses/ez-tree.txt`
 - Bark textures from [Poly Haven](https://polyhaven.com/license) and [TextureCan](https://texturecan.com/terms), both CC0
