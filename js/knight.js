@@ -78,6 +78,7 @@ function woolTexture(seed, base, emblem) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 // How a plate cracks: the edges of 3D cells, bent by noise, opening in more and more places as `uCrack` goes from 0 to 1.
+export const burn = { value: 0 }; // the same for the cape
 export const lava = { value: 0 }; // how far the fire has got into his armor, 0 to 1: grows with every level the smith adds
 export const CELLS = `vec3 ck3(vec3 p){ return fract(sin(vec3(dot(p,vec3(127.1,311.7,74.7)),dot(p,vec3(269.5,183.3,246.1)),dot(p,vec3(113.5,271.9,124.6))))*43758.5453); }\n`;
 export const LAVA = `uniform float uLava; float lavaAt(vec3 q,float k){ if(k<.01) return 0.; float on=smoothstep(.66-k*.30,.78-k*.32,tri(q*1.6+.23).g); if(on<.01) return 0.; vec3 p=q*17.+(tri(q*4.1)-.5)*1.5, c=floor(p), f=fract(p); float a=9., b=9.; for(int k=-1;k<=1;k++) for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec3 g=vec3(float(i),float(j),float(k)), r=g+ck3(c+g)-f; float d=dot(r,r); if(d<a){ b=a; a=d; } else if(d<b) b=d; } float e=sqrt(b)-sqrt(a), w=(.015+.055*tri(q*2.7).b)*(.5+k*.6), z=fwidth(e); return (1.-smoothstep(w-z,w+.03+z,e))*on*(.35+.65*on); }\n`;
@@ -126,7 +127,8 @@ ${name === 'cloth' ? 'vec3 cn=abs(normalize(vON)); float seam=abs(fract((cn.z>cn
 
 export class Knight {
   constructor(scene, gltf, sword, old) {
-    this.root = new THREE.Group(); scene.add(this.root); this.n = {}; this.crack = { value: 0 }; this.worn = { value: 0 }; this.lists = []; this.armed = true; const mats = {};
+    this.root = new THREE.Group(); scene.add(this.root); this.n = {}; this.crack = { value: 0 }; this.worn = { value: 0 }; this.lists = []; this.armed = true; this.bulk = 0; // how much thicker the best armor is, so that the cape lies on it
+    const mats = {};
     gltf.scene.traverse(o => { if (o.isMesh) { const k = o.material.name; o.material = mats[k] ??= armour(k, this.crack, 1, this.worn); this.lists.push(wearDown(o, (/^m_/.test(o.name) && !/_\d+$/.test(o.name) ? o : o.parent).name.replace('m_', ''))); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } if (o.name) this.n[o.name] = o; });
     this.root.add(gltf.scene); this.bind = {}; for (const k in this.n) this.bind[k] = this.n[k].position.clone();
     this.under(scene, old.scene);
@@ -135,7 +137,7 @@ export class Knight {
     this.cape = new Cloth(11, 14, .50, 1.22, woolTexture(11, '#1c0f11', true), (u, t) => { const a = lerp(-1, 1, u); t.set(-a * .21, 1.505 - 1.26 - Math.abs(a) * .012, -.135 + a * a * .075); }, 1.75);
     this.front = new Cloth(6, 8, .20, .60, woolTexture(23, '#190e10', false), (u, t) => t.set(lerp(-.10, .10, u), .045, .158), 1.25);
     this.back = new Cloth(7, 8, .26, .62, woolTexture(37, '#190e10', false), (u, t) => t.set(lerp(.13, -.13, u), .045, -.150), 1.3);
-    { const m = this.cape.mesh.material; m.onBeforeCompile = s => { s.uniforms.uLava = lava; s.uniforms.uTime = shared.uTime; s.uniforms.uNoise = shared.uNoise; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLava,uTime; uniform sampler2D uNoise;').replace('#include <emissivemap_fragment>', 'if(uLava>.65){ float n=texture2D(uNoise,vMapUv*vec2(2.9,3.4)-vec2(0.,uTime*.09)).g, low=smoothstep(.42,.0,vMapUv.y), a=min(texture2D(map,vMapUv-vec2(0.,.035)).a,min(texture2D(map,vMapUv-vec2(.02,.012)).a,texture2D(map,vMapUv+vec2(.02,-.012)).a)), rim=(1.-smoothstep(.2,.9,a))*smoothstep(.75,.35,vMapUv.y); float h=clamp(rim*1.2+smoothstep(.60-low*.10,.78-low*.06,n)*low*.7,0.,1.); diffuseColor.rgb*=1.-h*.7; totalEmissiveRadiance+=mix(vec3(1.4,.14,.008),vec3(3.4,.85,.08),h*h)*h; }'); }; m.customProgramCacheKey = () => 'cape'; } // its hem burns once his armor is the best
+    { const m = this.cape.mesh.material; m.onBeforeCompile = s => { s.uniforms.uLava = burn; s.uniforms.uTime = shared.uTime; s.uniforms.uNoise = shared.uNoise; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uLava,uTime; uniform sampler2D uNoise;').replace('#include <emissivemap_fragment>', 'if(uLava>.65){ float n=texture2D(uNoise,vMapUv*vec2(2.9,3.4)-vec2(0.,uTime*.09)).g, low=smoothstep(.42,.0,vMapUv.y), a=min(texture2D(map,vMapUv-vec2(0.,.035)).a,min(texture2D(map,vMapUv-vec2(.02,.012)).a,texture2D(map,vMapUv+vec2(.02,-.012)).a)), rim=(1.-smoothstep(.2,.9,a))*smoothstep(.75,.35,vMapUv.y); float h=clamp(rim*1.2+smoothstep(.60-low*.10,.78-low*.06,n)*low*.7,0.,1.); diffuseColor.rgb*=1.-h*.7; totalEmissiveRadiance+=mix(vec3(1.4,.14,.008),vec3(3.4,.85,.08),h*h)*h; }'); }; m.customProgramCacheKey = () => 'cape'; } // its hem burns once his armor is the best
     scene.add(this.cape.mesh, this.front.mesh, this.back.mesh);
     this.pos = V(0, 0, 0); this.vel = V(0, 0, 0); this.yaw = 0; this.phase = 0; this.move = 0; this.speed = 0; this.jog = 0; this.fight = 0; this.cur = K(0, [-.33, .9, .14], [-.12, -.42, .9], 0, 0, 0); this.edge = V(1, 0, 0); this.prevD = V(0, 1, 0);
     this.attack = null; this.combo = 0; this.dodge = 0; this.hurt = 0; this.dead = 0; this.combat = 0; this.planted = 0; this.lean = V(0, 0, 0); this.time = 0; this.acc = 0; this.base = V(); this.tip = V(); this.grip = V();
@@ -223,7 +225,7 @@ export class Knight {
   drape(dt, wasAt) { // cloth, at a fixed step
     const n = this.n, R = this.ride, ru = R ? ease(clamp(R.u, 0, 1)) : 0, T = this.time;
     this.acc = Math.min(this.acc + dt, .05); const cap = (a, b, r) => { const ab = b.clone().sub(a); return { a, ab, l2: ab.lengthSq() || 1e-6, r }; }, w = k => n[k].getWorldPosition(V());
-    const off = (k, x, y, z) => V(x, y, z).applyMatrix4(n[k].matrixWorld), caps = [cap(off('chest', .07, .16, -.0), off('chest', -.07, .16, 0), .165), cap(off('chest', 0, .1, 0), off('hips', 0, 0, .0), .168), cap(off('hips', .07, -.02, 0), off('hips', -.07, -.02, 0), .150)]; for (const k of ['L', 'R']) { caps.push(cap(w('thigh' + k), w('shin' + k), .108), cap(w('shin' + k), w('foot' + k), .085)); caps.push(cap(w('arm' + k), w('fore' + k), .08)); }
+    const off = (k, x, y, z) => V(x, y, z).applyMatrix4(n[k].matrixWorld), caps = [cap(off('chest', .07, .16, -.0), off('chest', -.07, .16, 0), .165 + this.bulk), cap(off('chest', 0, .1, 0), off('hips', 0, 0, .0), .168 + this.bulk), cap(off('hips', .07, -.02, 0), off('hips', -.07, -.02, 0), .150 + this.bulk)]; for (const k of ['L', 'R']) { caps.push(cap(w('thigh' + k), w('shin' + k), .108 + this.bulk), cap(w('shin' + k), w('foot' + k), .085)); caps.push(cap(w('arm' + k), w('fore' + k), .08)); }
     const wind = V(3.4, .2, 2.0).multiplyScalar(1 + .5 * Math.sin(T * .6)).addScaledVector(this.vel.clone().clampLength(0, R ? 13 : 5), -.9), gy = R ? this.root.position.y + .55 * ru : this.pos.y; if (R) { const mv2 = this.root.position.clone().sub(wasAt); for (const c of [this.cape, this.front, this.back]) c.shift(mv2); } while (this.acc >= 1 / 60) { this.acc -= 1 / 60; this.cape.step(1 / 60, n.chest.matrixWorld, caps, wind, gy, -1); this.front.step(1 / 60, n.hips.matrixWorld, caps, wind, gy, 1); this.back.step(1 / 60, n.hips.matrixWorld, caps, wind, gy, -1); }
     this.cape.sync(); this.front.sync(); this.back.sync();
   }

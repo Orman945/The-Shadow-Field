@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { shared, rng, heightAt, SUN } from './world.js';
 import * as L from './layout.js';
+import { burning } from './forged.js';
 import { Skins, Pile, carved, V, lerp, IRON, RUBBLE, ASHLAR, COBBLE, SLAB, SLATE, PLASTER, WOOD, CLIFF, TILE } from './stone.js';
 const { YARD, WATER, ROCK, HALL, TUNNEL, FOOT, GATE, COURT, THRONE, FORGE, BRIDGE } = L;
 const clamp = THREE.MathUtils.clamp, Y = YARD, iron = { kind: 1 }, glass = { kind: 2 }, BLACK = [.03, .03, .035], OAK = [.62, .50, .42], DARKOAK = [.36, .28, .23], PALE = 1.18;
@@ -41,7 +42,7 @@ function hay(P, s, l, y, ws, wl, h, seed) { const r = rng(seed); for (let i = 0;
 // Light painted on inside the mountain: orange by the lava and the fires, blue under the hole in the roof and near the mouth. The last number is how much sky gets here.
 function hallLight(s, y, l) { const f = 1 / (1 + ((s + 24) ** 2 * .8 + l * l * .5 + y * y * .5) / 34), d = Math.exp(-(s * s + l * l) / 80) * (.35 + .65 * clamp(y / 26, 0, 1) + (y < 1 ? .5 : 0)), b = L.PILLARS.reduce((v, p) => v + 1 / (1 + ((p[0] * .87 - s) ** 2 + (p[1] * .87 - l) ** 2 + (y - 3.2) ** 2) / 5), 0), way = s > 24 ? clamp((s - 26) / 27, 0, 1) ** 2 : 0; return [.085 + f * 5.4 + b * 1.7 + d * 1.0, .09 + f * 1.35 + b * .60 + d * 1.35, .115 + f * .16 + b * .13 + d * 1.85, way * .8]; }
 // Where the lip of the mouth is, measured on the carved rock (tools/castle/lip.mjs): [l, y, s, length, width]
-const LIP = { fangs: [[-4.6, 11.4, 54, 3.2, .55], [-3.3, 11.8, 52.8, 4.4, .78], [-2, 12.6, 52.2, 3, .58], [-.7, 13.8, 51.3, 3.9, .66], [.8, 13.4, 51.3, 3.2, .60], [2.1, 14.3, 55.2, 4.1, .70], [3.4, 14.9, 55.2, 5.2, .85], [4.7, 14.2, 55.3, 3.7, .62]], chains: [[-5.3, 9.6, 55.4, 4.2], [5.7, 14.9, 55.7, 7.5], [-1.4, 13.8, 51.8, 5.2], [1.5, 13.2, 51.6, 4]] };
+const LIP = { fangs: [[-4.7, 15.2, 54.2, 5.6, .98], [-2.9, 15.8, 54.7, 2.6, .52], [-1.5, 15.7, 54.8, 3.3, .60], [-.1, 15.6, 55.2, 2.5, .50], [1.3, 15.5, 55, 3.2, .60], [2.8, 15.6, 54.8, 2.5, .52], [4.5, 14.7, 54.4, 5.4, .96]], chains: [[-6.7, 15.6, 54.9, 6.6], [6.6, 15.6, 55, 7.2], [-2.2, 15.2, 53, 5.2], [2.3, 14.6, 53, 4]] };
 
 export class Places {
   constructor(scene, models) {
@@ -87,7 +88,7 @@ export class Places {
     // the drawbridge planks and its chains
     for (let i = 0; i < 15; i++) P.box(47.6 + i * .43, 48 + i * .43, -3.3, 3.3, Y - .1, Y + .05 + (i * 7 % 3) * .012 + (dk(47.8 + i * .43) - Y), WOOD, OAK); for (const e of [-1, 1]) { P.box(47.6, 54, e * 3.25 - .1, e * 3.25 + .1, Y - .1, dk(51) + .13, WOOD, DARKOAK); const n = 26; for (let i = 0; i < n; i++) { const u = (i + .5) / n; P.box(-.03, .03, -.07, .07, -.17, .17, PLASTER, IRON, { kind: 1, m: M(e * 3.5, lerp(dk(53.6) + .15, Y + 8.6, u) - Math.sin(u * 3.14) * .5, lerp(53.6, 50.1, u), -.42, i % 2 * 1.57) }); } }
     // two stone dragons at the field's end
-    const g = carved(models.statue, 'statue'), sm = this.skins.rock({ layer: PLASTER, scale: 2.2, thin: true, tint: [.40, .385, .36] }); for (const e of [-1, 1]) { const s = b1 + 1.7, l = e * 8, y = L.SHORE; P.box(s - 2.4, s + 1.9, l - 1.75, l + 1.75, y - 2, y + .45, ASHLAR, 1); P.box(s - 2.15, s + 1.65, l - 1.5, l + 1.5, y + .45, y + 1.9, RUBBLE, 1.05); P.box(s - 2.35, s + 1.85, l - 1.7, l + 1.7, y + 1.9, y + 2.15, ASHLAR, PALE); P.hexa([[l - 1.15, y + 2.1, s + 1.7], [l + 1.15, y + 2.1, s + 1.7], [l + 1.15, y + 2.1, s - .3], [l - 1.15, y + 2.1, s - .3]], [[l - 1.05, y + 2.78, s + 1.55], [l + 1.05, y + 2.78, s + 1.55], [l + 1.05, y + 2.55, s - .1], [l - 1.05, y + 2.55, s - .1]], RUBBLE, .9); const m = new THREE.Mesh(g, sm); m.position.set(l, y + 2.0, s + .15); m.scale.set(-e * 1.2, 1.2, 1.2); m.castShadow = m.receiveShadow = true; this.castle.add(m); this.fire(L.CASTLE, s + 1.95, l, y + 2.0 + 2.8 * 1.2, .5, 'castle'); }
+    const carving = models.statue.scene.children[0], g = carving.geometry, sm = burning(carving.material, { value: .8 }); sm.color.setScalar(.7); for (const e of [-1, 1]) { const s = b1 + 1.7, l = e * 8, y = L.SHORE; P.box(s - 2.4, s + 1.9, l - 1.75, l + 1.75, y - 2, y + .45, ASHLAR, 1); P.box(s - 2.15, s + 1.65, l - 1.5, l + 1.5, y + .45, y + 1.9, RUBBLE, 1.05); P.box(s - 2.35, s + 1.85, l - 1.7, l + 1.7, y + 1.9, y + 2.15, ASHLAR, PALE); const m = new THREE.Mesh(g, sm); m.position.set(l, y + 2.14, s + .15); m.scale.copy(carving.scale).multiply(new THREE.Vector3(-e * 1.2, 1.2, 1.2)); m.castShadow = m.receiveShadow = true; this.castle.add(m); this.fire(L.CASTLE, s + 1.12, l, y + 2.14 + 2.7 * 1.2, .055, 'castle'); }
     this.castle.add(P.mesh(this.outer));
   }
 
@@ -178,10 +179,10 @@ export class Places {
 
   buildMountain(models) {
     const light = hallLight, g = this.rockGeo = carved(models.mountain, 'mountain'), p = g.attributes.position, a = g.attributes.aRock, n = p.count, G = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const day = a.getY(i), q = light(p.getZ(i), p.getY(i), p.getX(i)); G.set([q[0] * (1 - day), q[1] * (1 - day), q[2] * (1 - day), Math.max(day, q[3])], i * 4); } g.setAttribute('aGlow', new THREE.BufferAttribute(G, 4));
-    const m = this.hill = new THREE.Mesh(g, this.skins.rock({ inside: true, tint: [.56, .56, .58] })); m.castShadow = m.receiveShadow = true; this.mount.add(m);
+    const m = this.hill = new THREE.Mesh(g, this.skins.rock({ inside: true, scale: .8, deep: .7, own: this.skins.own('rock_relief', 'rock_tint'), tint: [.60, .585, .57] })); m.castShadow = m.receiveShadow = true; this.mount.add(m);
     const P = new Pile(), r = rng(21); // before the mouth: fires on wooden stands, chains with hooks, blades of those who came before
     for (const e of [-1, 1]) for (const [s, l, k] of [[56, 9.2, 1.9], [61.5, 11.5, 1.5]]) { const x = e * l, y = heightAt(...L.MOUNT.at(s, x)) - ROCK - .05, h = 1.7 * k * .8; for (let i = 0; i < 4; i++) { const a = i * 1.571 + .5; P.beam([x + Math.sin(a) * .55 * k, y, s + Math.cos(a) * .55 * k], [x + Math.sin(a + .6) * .16 * k, y + h, s + Math.cos(a + .6) * .16 * k], .11 * k, WOOD, DARKOAK); } P.tube(s, x, y + h * .55, y + h * .62, .3 * k, .3 * k, WOOD, DARKOAK, 6); this.basket(P, L.MOUNT, s, x, y + h - .05, ROCK, 'cave', k, .12); }
-    for (const [l, y, s, h] of LIP.chains) chain(P, l, y, y - h, s, 1.5); for (const [l, y, s, h, w] of LIP.fangs) { const N = 5, c = u => [l * (1 - .03 * u), y - h * u, s - Math.sin(u * 1.6) * h * .22]; for (let i = 0; i < N; i++) P.rod(c(i / N), c((i + 1.04) / N), w * Math.pow(1 - i / N, .7), PLASTER, [.72, .64, .52], 8, { r1: Math.max(.01, w * Math.pow(1 - (i + 1) / N, .7)) }); }
+    for (const [l, y, s, h] of LIP.chains) chain(P, l, y, y - h, s, 1.5); for (const [l, y, s, h, w] of LIP.fangs) { const N = 5, c = u => [l * (1 - .03 * u), y - h * u, s - Math.sin(u * 1.6) * h * .22]; for (let i = 0; i < N; i++) P.rod(c(i / N), c((i + 1.04) / N), w * Math.pow(1 - i / N, .7), CLIFF, [1.05, .98, .86], 9, { r1: Math.max(.01, w * Math.pow(1 - (i + 1) / N, .7)) }); }
     for (let i = 0; i < 16; i++) { const e = r() < .5 ? -1 : 1, s = 53 + r() * 12, l = e * (6.8 + r() * 7), y = heightAt(...L.MOUNT.at(s, l)) - ROCK; if (i % 4 === 3) shield(P, M(l, y + .3, s, -.9 + r() * .5, r() * 6)); else sword(P, M(l, y - .25, s, Math.PI + (r() - .5) * .7, r() * 6, (r() - .5) * .6, 1.25).multiply(M(0, -1.16, 0))); }
     this.mount.add(P.mesh(this.outer));
   }

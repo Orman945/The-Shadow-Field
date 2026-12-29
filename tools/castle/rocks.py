@@ -37,21 +37,14 @@ def pushed(F, X, Y, Z, band, *layers):
 
 # ---------- the mountain ----------
 HALL, TUNNEL, FOOT = 25, 5.6, 52
-def peak(s, l):  # the same as in layout.js
-    r = np.hypot(s, l); a = np.arctan2(l, s); R = FOOT * (1 + .05 * np.sin(a * 3 + 1) + .035 * np.sin(a * 7 + 2) + .02 * np.sin(a * 13)); t = np.maximum(0, 1 - r / R); fold = np.sin(a * 5 + r * .06) * .5 + np.sin(a * 11 - r * .11 + 2) * .3 + np.sin(a * 17 + r * .2) * .2
-    return 47 * t ** .82 * (1 + fold * .15 * sm(0, .3, t) * sm(3, 12, r)) - 1.2, t
 PILLARS = [(np.cos(np.radians(a * e)) * 18.8, np.sin(np.radians(a * e)) * 18.8) for a in (38, 78, 116, 148) for e in (1, -1)]
 def mountain(step=.5):
     lo = np.array([-61., -2.5, -61.]); X, Y, Z = grid(lo, (61, 56, 63), step); g = np.random.default_rng(3); r = np.hypot(X, Z)
-    H, t = peak(Z[:, 0], X[:, 0]); H, t = H[:, None], t[:, None]; g2 = np.random.default_rng(12); C = g2.uniform(-60, 60, (330, 2)); q = np.stack([X[:, 0].ravel(), Z[:, 0].ravel()], 1); _, i = cKDTree(C).query(q); T = g2.normal(0, .42, (330, 2)); off = g2.uniform(-1, 1, 330) ** 3 * 5.5
-    crag = (((q - C[i]) * T[i]).sum(1) + off[i]).reshape(H[:, 0].shape)[:, None]; crag = np.clip(crag, -5, 7.5) * sm(.02, .34, t) - 9 * sm(.72, 1, t) * (.55 + .45 * np.sin(np.arctan2(X, Z)[:, :1] * 5 + 1))
-    out = (H + crag - 7 * sm(FOOT - 1, FOOT + 7, r) - Y) * .62
-    top = 24.5 * (1 - (np.abs(X) / 17.5) ** 2.4); face = 52 + 3.6 * np.exp(-((Y - 16.5) / 4.2) ** 2) - .012 * np.maximum(0, np.abs(X) - 6) ** 2 - np.maximum(0, Y - 19) * .9; brow = np.minimum(np.minimum((top - Y) * .6, face - Z), Z - 18); out = smax(out, brow, 2.2)
-    out = pushed(out, X, Y, Z, 5, (1.35, lambda P: np.clip(broken(P, 8.5, 21, .38), -3, 3)), (.55, lambda P: np.clip(broken(P, 3.2, 22, .45), -1.3, 1.3)), (.22, lambda P: soft(P, 1.1, 23)))
+    sys.path.insert(0, os.path.join(HERE, '..', 'forge')); import lair; out = lair.field(X, Y, Z)  # the slabs and the brow
     for k in range(20):  # fallen blocks at the foot
         a = g.uniform(.24, 6.04); d = FOOT + g.uniform(-2, 2.5); s = g.uniform(.9, 2.6); D = np.stack([X - np.sin(a) * d, (Y - s * .25) * 1.2, Z - np.cos(a) * d], -1); M = np.linalg.qr(g.normal(size=(3, 3)))[0]; b = np.abs(D @ M.astype('f4')); out = np.maximum(out, s * .8 - np.maximum(b.max(-1), b.sum(-1) * .62))
     # what is hollow
-    k = r / (HALL + 1.0); hall = np.minimum((1 - k ** 4 - (np.maximum(Y, 0) / 25) ** 2) * 9, Y + .5); way = np.minimum((1 - (X / 6.6) ** 2 - (np.maximum(Y, 0) / 12.4) ** 2) * 4.2, np.minimum(Z - 18, Y + .5)); shaft = np.minimum(4.0 + np.maximum(0, Y - 34) * .12 + .5 * np.sin(np.arctan2(X, Z) * 3) - r, Y - 15)
+    k = r / (HALL + 1.0); hall = np.minimum((1 - k ** 4 - (np.maximum(Y, 0) / 25) ** 2) * 9, Y + .5); fl = sm(43, 55, Z); way = np.minimum((1 - (X / (6.6 + 1.9 * fl * sm(1.5, 5, Y))) ** 2 - (np.maximum(Y, 0) / (12.4 + 1.6 * fl)) ** 2) * 4.2, np.minimum(Z - 18, Y + .5)); shaft = np.minimum(4.0 + np.maximum(0, Y - 34) * .12 + .5 * np.sin(np.arctan2(X, Z) * 3) - r, Y - 15)
     k2 = r / (HALL + 4.6); out = np.maximum(out, np.minimum((1 - k2 ** 4 - (np.maximum(Y, 0) / 28.8) ** 2) * 9, Y + 2)); air = np.maximum(smax(hall, way, .8), shaft); air = pushed(air, X, Y, Z, 4, (1, lambda P: np.clip(broken(P, 5.5, 31), -.15, 1.9)), (.6, lambda P: np.clip(broken(P, 2.2, 32), -.3, 1.0)), (.10, lambda P: soft(P, .9, 33)))
     # pillars, hanging stones, rubble along the wall
     solid = np.full_like(air, -9.)
@@ -60,19 +53,10 @@ def mountain(step=.5):
     for i in range(44): a = g.uniform(.34, 5.94); d = g.uniform(24.6, 26); s = g.uniform(.6, 1.7); D = np.stack([X - np.sin(a) * d, Y, Z - np.cos(a) * d], -1); M = np.linalg.qr(g.normal(size=(3, 3)))[0]; b = np.abs(D @ M.astype('f4')); solid = np.maximum(solid, s - np.maximum(b.max(-1), b.sum(-1) * .62))
     solid = np.where(Y > 27, -9, solid); solid = pushed(solid, X, Y, Z, 2.5, (.42, lambda P: np.clip(broken(P, 2.4, 41), -.9, .9)), (.10, lambda P: soft(P, .8, 42)))
     F = np.maximum(np.minimum(out, -air), np.where(air > -1.2, np.minimum(solid, 9), -9)); F = np.maximum(F, np.where((air > -1.2) & (r < HALL + 2), -9, -9))
-    # teeth: each one hangs from the front edge of the lip
-    ys, zs = Y[0, :, 0], Z[0, 0, :]
-    for l, h, w in [(-5.0, 2.8, .62), (-3.7, 4.6, .85), (-2.2, 3.2, .66), (-.7, 3.9, .72), (.9, 3.1, .64), (2.3, 4.0, .72), (3.8, 4.8, .88), (5.1, 2.9, .62)]:
-        S = F[int(round((l - lo[0]) / step))] > 0; best = None
-        for k in np.where((zs > 47) & (zs < 57))[0][::-1]:
-            u = np.where((ys > 3) & (ys < 17))[0]; a = u[S[u, k]]
-            if len(a) and ys[a[0]] > 7.5 and S[a[0]:a[0] + 4, k].all(): best = (ys[a[0]], zs[k]); break
-        if not best: print('no lip at', l); continue
-        y1, z = best[0] + 1.0, best[1] - w * .7; h = min(h, y1 - 6.6); u = (Y - (y1 - h)) / h; F = np.maximum(F, np.where((u > -.1) & (u < 1.1), w * np.clip(u, 0, 1.1) ** .75 - np.hypot(X - l, Z - z + (1 - u) * .6), -9))
     F[:, 0] = -1; F[0] = F[-1] = -1; F[:, :, 0] = F[:, :, -1] = -1; F[:, -1] = -1
     def colour(v):
         r = np.hypot(v[:, 0], v[:, 2]); y = v[:, 1]; k = r / (HALL + 2.6); inside = (k ** 4 + (np.maximum(y, 0) / 27.2) ** 2 < 1.0) | (r < 6.5) & (y > 10) & (y < 41); way = (np.abs(v[:, 0]) < 8.4) & (y < 14.4) & (v[:, 2] > 15); day = np.where(inside, 0, 1.); day = np.where(way, sm(40, 53.5, v[:, 2]), day); day = np.where((r < 6.5) & (y > 22), sm(26, 41, y), day); return np.c_[day, sm(9, 1.5, y) * day, np.ones(len(v))]
-    p = mesh(F, lo, step, 74000, colour); keep = p['v'][p['f']][:, :, 1].max(1) > -.3; p['f'] = p['f'][keep]; return p
+    p = mesh(F, lo, step, 80000, colour); c = colour(p['v']); far = (c[:, 0] > .95) & (np.hypot(p['v'][:, 0], p['v'][:, 2]) > 8); q = lair.normals(p['v'][far].astype(float)); w = (q * p['n'][far]).sum(1) > .35; k = np.nonzero(far)[0][w]; n = p['n'][k] * .35 + q[w] * .65; p['n'][k] = n / np.linalg.norm(n, axis=1, keepdims=True);  keep = p['v'][p['f']][:, :, 1].max(1) > -.3; p['f'] = p['f'][keep]; return lair.skin(p, OUT)
 
 # ---------- the island ----------
 def island(step=.4):
