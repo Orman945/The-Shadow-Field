@@ -1,7 +1,8 @@
 // The dragon: ground gait with planted feet, wing beats and glides, take-off and landing, aimed neck, and the fire he breathes.
 import * as THREE from 'three';
-import { shared, heightAt, normalAt, SUN, LIMIT } from './world.js';
-import { ceiling } from './layout.js';
+import { shared, heightAt, SUN, LIMIT } from './world.js';
+import { CASTLE } from './layout.js';
+import { near as inCastle, floor, foot, slope, squeeze, crowded, inside, direct, lowest as ceiling, STEP } from './roost.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, D2R = Math.PI / 180;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), damp = (r, dt) => 1 - Math.exp(-r * dt);
 const Y = V(0, 1, 0), X = V(1, 0, 0);
@@ -37,7 +38,7 @@ export class Dragon {
   }
   reset(x, z, yaw) {
     this.pos.set(x, heightAt(x, z), z); this.vel.set(0, 0, 0); this.yaw = yaw; this.speed = 0; this.vy = 0; this.h = 0; this.air = false; this.crouch = 0; this.fly = 0; this.turn = 0; this.pitch = 0; this.roll = 0; this.phase = 0; this.beat = 0; this.power = 0; this.t = 0; this.fire = 0; this.jaw = 0; this.ay = 0; this.ap = 0; this.spread = 0; this.tail = Array(8).fill(0); this.tailP = Array(8).fill(0); this.tailG = Array(8).fill(0); this.sway = 0;
-    this.ctl = { yaw, speed: 0, lift: 0, fire: false, aim: null }; this.goal = null; this.launch = 0; this.ridden = false; this.fold = 1; this.gp = 0; this.gr = 0;
+    this.ctl = { yaw, speed: 0, lift: 0, fire: false, aim: null }; this.goal = null; this.launch = 0; this.ridden = false; this.fold = 1; this.gp = 0; this.gr = 0; this.tight = 0;
   }
   // ---- where things on his back are now (point given in the model's own rest pose)
   onBack(p, out = V()) { return out.copy(p).sub(this.bind.chest).applyMatrix4(this.b.chest.matrixWorld); }
@@ -47,12 +48,17 @@ export class Dragon {
   // ---- autopilot: fly or walk to the knight when called
   pilot() {
     const c = this.ctl; c.fire = false; c.aim = null; if (!this.goal) { c.speed = 0; c.lift = this.air ? -1 : 0; c.yaw = this.yaw; return; }
-    const g = this.goal, dx = g.x - this.pos.x, dz = g.z - this.pos.z, d = Math.hypot(dx, dz); c.yaw = Math.atan2(dx, dz); const off = Math.abs(wrap(c.yaw - this.yaw));
+    const g = this.goal, dx = g.x - this.pos.x, dz = g.z - this.pos.z, d = Math.hypot(dx, dz); c.yaw = Math.atan2(dx, dz); const off = Math.abs(wrap(c.yaw - this.yaw)); if (g.exact) return void this.settle(g, d, off);
     if (!this.air) { if (d > 26) { c.lift = off < .6 ? 1 : 0; c.speed = 3; } else { c.lift = 0; c.speed = d > 4.6 ? Math.min(6.5, (d - 3.6) * 1.2) * (off > 1 ? .35 : 1) : 0; if (d <= 4.6) this.goal = null; } return; }
     c.speed = clamp((d - 7) * .75, 0, 22) * (off > 1.1 && d < 30 ? .4 : 1); if (d < 14) { c.lift = -1; } else c.lift = this.blocked || this.h < Math.min(14, d * .28) ? 1 : this.h > d * .45 + 4 ? -.7 : 0;
   }
+  settle(g, d, off) { // come down on one exact place between the houses: over the roofs first, then straight down
+    const c = this.ctl, up = this.pos.y - g.y; if (!this.air) { if (d < 2) { c.speed = c.lift = 0; this.goal = null; } else if (d < 34 && direct(this.pos, g)) { c.lift = 0; c.speed = Math.min(6.5, d * .9) * (off > .8 ? .2 : 1); } else { c.lift = 1; c.speed = 0; } return; }
+    const close = d < (this.sink ? 3 : 1.3); this.sink = close; if (close) { c.lift = -1; c.speed = d > 1 && off < .8 ? .8 : 0; if (d < 1.5) c.yaw = CASTLE.yaw; return; }
+    const walls = inCastle(this.pos.x, this.pos.z); c.speed = (walls && up < 12) || (off > .8 && d < 25) ? 0 : clamp(d * .7, 0, 22); c.lift = this.blocked || (d < 90 && up < 16) || this.h < 8 ? 1 : up > d * .45 + 20 ? -.7 : 0;
+  }
   move(dt, world) {
-    const c = this.ctl; if (!this.ridden) this.pilot(); this.t += dt; const ground = heightAt(this.pos.x, this.pos.z);
+    const c = this.ctl; if (!this.ridden) this.pilot(); this.t += dt; const ground = floor(this.pos.x, this.pos.z, this.pos.y);
     // take-off: gather, then spring
     if (!this.air && c.lift > 0 && this.launch <= 0) { this.launch = .001; this.beat = 0; this.power = .1; } // wings lift as they open, so the first stroke is a full one
     if (this.launch > 0) { this.launch += dt; if (this.launch > .42) { this.launch = 0; this.air = true; this.vy = 6.2; this.pos.y = ground + .02; this.audio.flap(1.2, this.pos); } }
@@ -61,18 +67,19 @@ export class Dragon {
     const slow = this.air ? 1 : lerp(1, .55, clamp(Math.abs(dy) - .5, 0, 1)), near = this.air && c.lift < 0 ? lerp(.30, 1, smooth(1, 14, this.h)) : 1; let want = this.launch > 0 ? this.speed * .6 : c.speed * slow * near;
     this.speed = lerp(this.speed, want, damp(this.air ? (want > this.speed ? .75 : 1.0) : 2.4, dt)); if (!this.air && Math.abs(this.speed) < .03 && !want) this.speed = 0;
     const f = V(Math.sin(this.yaw), 0, Math.cos(this.yaw)), ox = this.pos.x, oz = this.pos.z; this.pos.x += f.x * this.speed * dt; this.pos.z += f.z * this.speed * dt; this.edge = false;
-    if (this.h < 11) this.edge = world.collide(this.pos, .95, this.air); else { const r = Math.hypot(this.pos.x, this.pos.z); if (r > LIMIT) { this.pos.x *= LIMIT / r; this.pos.z *= LIMIT / r; this.edge = true; } }
+    const C = inCastle(this.pos.x, this.pos.z); this.blocked = C && squeeze(this.pos, ox, oz, this.yaw, !this.air); if (this.blocked) this.speed *= Math.exp(-dt * 3); if (this.h < 11) this.edge = world.collide(this.pos, .95, this.air || C); else { const r = Math.hypot(this.pos.x, this.pos.z); if (r > LIMIT) { this.pos.x *= LIMIT / r; this.pos.z *= LIMIT / r; this.edge = true; } }
     // over roofs, water and the mountain there is a lowest height for him; if he is far below it, he may not go there at all
-    let low = ceiling(this.pos.x, this.pos.z); this.blocked = false; if (low !== null && this.pos.y < low - .8 && low >= (ceiling(ox, oz) ?? -1e9)) { this.pos.x = ox; this.pos.z = oz; low = ceiling(ox, oz); this.blocked = true; this.speed *= Math.exp(-dt * 6); }
-    const g = heightAt(this.pos.x, this.pos.z); this.landed = false;
+    let low = ceiling(this.pos.x, this.pos.z); if (low !== null && this.pos.y < low - .8 && low >= (ceiling(ox, oz) ?? -1e9)) { this.pos.x = ox; this.pos.z = oz; low = ceiling(ox, oz); this.blocked = true; this.speed *= Math.exp(-dt * 6); }
+    const g = floor(this.pos.x, this.pos.z, this.pos.y); this.landed = false; if (!this.air && this.launch <= 0 && C && this.pos.y - g > STEP + .1) { this.air = true; this.vy = 0; this.power = .6; this.beat = 0; } // he walked off an edge: the wings catch him
+    { let n = 0; if (this.air && C) { const x = Math.cos(this.yaw), z = -Math.sin(this.yaw); for (const m of [-1, 1]) for (const r of [2.6, 4.4]) if (inside(this.pos.x + x * r * m, this.pos.y + 1.5, this.pos.z + z * r * m)) n += r < 3 ? 1 : .6; } this.tight = lerp(this.tight, Math.min(1, n), damp(n ? 7 : 2, dt)); } // no room for the wings: he draws them in
     if (this.air) {
       let v = c.lift > 0 ? 7.2 * c.lift : c.lift < 0 ? 9.5 * c.lift : 0; const h = this.pos.y - g;
       if (c.lift < 0) v = Math.max(v, -(.9 + h * .95)); else if (c.lift === 0) v += clamp((2.4 - h) * 1.6, 0, 4); if (h > CEILING - 12) v = Math.min(v, (CEILING - h) * .6); // flare near the ground, hold height over hills, stop at the ceiling
-      this.vy = lerp(this.vy, v, damp(c.lift > 0 ? 2.0 : 1.7, dt)); this.pos.y += this.vy * dt; const wasH = this.pos.y - g; if (c.lift === 0 && wasH < 1.4) this.pos.y = Math.max(this.pos.y, lerp(this.pos.y, g + 1.4, damp(5, dt)));
-      if (this.pos.y <= g + .03) { if (this.vy <= .1) { this.air = false; this.landed = true; this.thump = Math.min(1, .35 + Math.abs(this.vy) * .25); this.vy = 0; this.audio.thud(this.pos); } this.pos.y = Math.max(this.pos.y, g); }
+      this.vy = lerp(this.vy, v, damp(c.lift > 0 ? 2.0 : 1.7, dt)); { const y = this.pos.y; this.pos.y += this.vy * dt; if (C && this.vy > 0 && crowded(this.pos.x, this.pos.z, this.pos.y, this.yaw) > crowded(this.pos.x, this.pos.z, y, this.yaw)) { this.pos.y = y; this.vy = 0; } } if (C && c.lift >= 0 && this.pos.y < g + .6) { this.pos.y = Math.min(g + .6, this.pos.y + dt * 14); this.vy = Math.max(this.vy, .2); } const wasH = this.pos.y - g; if (c.lift === 0 && wasH < 1.4) this.pos.y = Math.max(this.pos.y, lerp(this.pos.y, g + 1.4, damp(5, dt)));
+      if (this.pos.y <= g + .03) { if (this.vy <= .1) { this.air = false; this.landed = true; this.thump = Math.min(1, .35 + Math.abs(this.vy) * .25); this.vy = 0; this.audio.thud(this.pos); if (g > heightAt(this.pos.x, this.pos.z) + 1) this.speed *= .4; } this.pos.y = Math.max(this.pos.y, g); }
       if (low !== null && this.pos.y < low) { if (c.lift < 0 && low - this.pos.y < .5) this.blocked = true; this.pos.y = Math.min(low, this.pos.y + dt * 9); this.vy = Math.max(this.vy, 0); }
       this.h = this.pos.y - g;
-    } else { this.pos.y = g; this.h = 0; this.vy = 0; }
+    } else { this.pos.y = C ? lerp(this.pos.y, g, damp(14, dt)) : g; this.h = 0; this.vy = 0; }
     this.vel.set(f.x * this.speed, this.vy, f.z * this.speed);
     this.pose(dt);
   }
@@ -86,13 +93,13 @@ export class Dragon {
     const hover = 1 - smooth(4, 14, sp), acc = clamp((c.speed - this.speed) * .06, 0, .4), glide = .5 + .5 * Math.sin(T * .55 + Math.sin(T * .23) * 2), need = this.air ? clamp(.30 * hover + .16 + this.vy * .105 + acc + (glide > .45 ? .16 : -.12) * (1 - hover) + (this.h < 5 && this.vy < -.3 ? .35 : 0), .03, 1) : this.launch > 0 ? 1 : 0;
     this.power = lerp(this.power, need, damp(this.launch > 0 ? 5 : 2.6, dt)); const P = this.power, old = this.beat; if (this.air) { this.beat += dt * lerp(.62, 1.28, P); if (Math.floor(this.beat) !== Math.floor(old) && P > .14) this.audio.flap(P, this.pos); }
     const ph = (this.beat % 1) * Math.PI * 2, sw = (o = 0) => { const a = ph - o; return Math.cos(a - .32 * Math.sin(a)); }, amp = smooth(.05, .9, P) * 44 + 2, down = clamp(Math.sin(ph), -1, 1), upst = Math.max(0, -Math.sin(ph)) * smooth(.12, .8, P), load = Math.max(0, down) * P; // cos: +1 wings high, -1 wings low
-    const open = 1 - this.fold, tuck = clamp((-this.vy - 4) / 6, 0, 1) * open; // half-closed wings in a dive
+    const open = 1 - this.fold, tuck = Math.max(clamp((-this.vy - 4) / 6, 0, 1), this.tight) * open; // half-closed wings in a dive, and between walls
     for (const [s, m] of [['L', 1], ['R', -1]]) {
       const bank = this.turn * m * -5, W = { wa: [-6 * sw(.9) * P, 4 + tuck * 16 + upst * 7, 12 + amp * sw() + bank + (1 - P) * 5], wb: [0, 2 - upst * 30 - tuck * 34, 2 + amp * .34 * sw(.75)], wc: [0, upst * 26 + tuck * 42, amp * .26 * sw(1.25)], f1a: [0, 0, amp * .10 * sw(1.5)], f1b: [0, 0, -9 + load * 24 + amp * .16 * sw(1.9)], f2a: [0, -upst * 6 - tuck * 14, amp * .10 * sw(1.6)], f2b: [0, 0, -11 + load * 26 + amp * .20 * sw(2.0)], f3a: [0, -upst * 9 - tuck * 20, amp * .08 * sw(1.7)], f3b: [load * -12, 0, -9 + load * 18 + amp * .16 * sw(2.1)], f4a: [0, -upst * 8 - tuck * 22, 0], f4b: [load * -14 + 5 * sw(2.2) * P, 0, 0] };
       const br = Math.sin(T * 1.25) * 1.1; for (const k in W) { const F = FOLDED[k + s], w = W[k], q = Q().setFromEuler(new THREE.Euler(w[0] * D2R, w[1] * m * D2R, w[2] * m * D2R)), e = F ? Q().setFromEuler(new THREE.Euler(F[0] * D2R, F[1] * D2R, (F[2] + (k === 'wa' ? br * m : 0)) * D2R)) : Q(); const late = k[0] === 'f' ? smooth(0, .8, open) : k === 'wc' ? smooth(0, .9, open) : smooth(.0, 1, open); B[k + s].quaternion.copy(e.slerp(q, late)); }
     }
     // ---- body
-    normalAt(this.pos.x, this.pos.z, this.up); const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), gp = Math.atan2(this.up.x * sy + this.up.z * cy, this.up.y), gr = Math.atan2(this.up.x * cy - this.up.z * sy, this.up.y); this.gp = lerp(this.gp, gp, damp(7, dt)); this.gr = lerp(this.gr, gr, damp(7, dt));
+    slope(this.pos.x, this.pos.z, this.pos.y, this.up); const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), gp = Math.atan2(this.up.x * sy + this.up.z * cy, this.up.y), gr = Math.atan2(this.up.x * cy - this.up.z * sy, this.up.y); this.gp = lerp(this.gp, gp, damp(7, dt)); this.gr = lerp(this.gr, gr, damp(7, dt));
     const wantP = this.air ? clamp(-Math.atan2(this.vy, Math.max(7, sp)) * .72 - hover * .16 * smooth(.5, 3, this.h), -.62, .75) : 0, wantR = this.air ? clamp(this.turn * -sp * .036, -.72, .72) : clamp(this.turn * sp * -.012, -.1, .1);
     this.pitch = lerp(this.pitch, wantP, damp(2.6, dt)); this.roll = lerp(this.roll, wantR, damp(2.8, dt));
     const L = this.root; L.position.copy(this.pos); L.quaternion.setFromEuler(new THREE.Euler(lerp(this.gp, 0, fly) + this.pitch, this.yaw, -lerp(this.gr, 0, fly) + this.roll, 'YXZ'));
@@ -111,7 +118,7 @@ export class Dragon {
     this.sway += dt * lerp(1.0, 1.9, go); let py = clamp(-this.turn * 13, -20, 20), pp = clamp(this.vy * 1.4, -9, 9) * fly; for (let i = 0; i < 8; i++) { const k = damp(9 - i * .75, dt); this.tail[i] = lerp(this.tail[i], py, k); this.tailP[i] = lerp(this.tailP[i], pp, k); py = this.tail[i]; pp = this.tailP[i]; const q = Math.sin(this.sway - i * .62) * (gd * lerp(3.4, 4.5, go) + fly * 2.2) * (.4 + i * .12), w = Math.sin(ph - .8 - i * .55) * P * fly * 5; this.set('tail' + (i + 1), [-1, -6, -3, 0, 2, 2, 0, 0][i] * fly + this.tailP[i] + w - run * gd * [6, 4, 1, 0, -2, -3, -2, 0][i], this.tail[i] * .75 + q); }
     L.updateMatrixWorld(true);
     // it lies along the ground and never sinks into it: a joint whose next one would be too low is bent up, the ones after it bend back
-    if (this.h < 4) { const c = V(); for (let i = 1; i < 8; i++) { const j = this.b['tail' + i]; this.b['tail' + (i + 1)].getWorldPosition(c); const need = heightAt(c.x, c.z) + TAIL[i - 1] - c.y, up = clamp(Math.atan2(need, .55) / D2R, -16, 26); this.tailG[i] = lerp(this.tailG[i], Math.max(0, (this.tailG[i]) + up * .3), damp(11, dt)); if (this.tailG[i] > .01) { j.rotation.x += this.tailG[i] * D2R; j.updateMatrixWorld(true); } } } else this.tailG.fill(0);
+    if (this.h < 4) { const c = V(); for (let i = 1; i < 8; i++) { const j = this.b['tail' + i]; this.b['tail' + (i + 1)].getWorldPosition(c); const need = foot(c.x, c.z, this.pos.y) + TAIL[i - 1] - c.y, up = clamp(Math.atan2(need, .55) / D2R, -16, 26); this.tailG[i] = lerp(this.tailG[i], Math.max(0, (this.tailG[i]) + up * .3), damp(11, dt)); if (this.tailG[i] > .01) { j.rotation.x += this.tailG[i] * D2R; j.updateMatrixWorld(true); } } } else this.tailG.fill(0);
     // ---- legs: tucked in flight; on the ground the feet stay where they step
     this.step = null; const trail = smooth(0, 1, fly), lag = -wave * 5; for (const k in FOOT) { const n = FOOT[k]; for (const j of n) { const e = LEGS[j]; this.set(j, e[0] * trail + (j[1] === 'u' || j[1] === 'l' ? lag : 0), 0, 0); } }
     const gw = this.air ? 1 - smooth(.05, 1.5, this.h) : 1; if (gw > .002) {
@@ -120,7 +127,7 @@ export class Dragon {
         const [u, l, f, t] = FOOT[k], b0 = this.bind[t], front = k[0] === 'f', off = lerp(WALK[k], RUN[k], run); let w = (this.phase + off) % 1, s, lift = 0, curl = 0;
         if (w < st) { s = .5 - w / st; const F = (this.feet ??= {}); if (!F[k] && sEff > .5 && !this.air) this.step = k; F[k] = true; curl = smooth(.7, 1, w / st) * .5; } else { const q = (w - st) / (1 - st); (this.feet ??= {})[k] = false; s = -.5 + q * q * (3 - 2 * q); lift = Math.sin(q * Math.PI) * lerp(.17, .34, run); curl = Math.sin(Math.min(1, q * 1.25) * Math.PI) * .9 + (1 - q) * .3; }
         const act = clamp(sEff / .7, 0, 1), vx = this.turn * b0.z, vz = Math.abs(this.speed) * Math.sign(this.speed || 1) - this.turn * b0.x, per = stride / Math.max(sEff, .4) * st * Math.sign(this.speed || 1), P0 = V(b0.x + vx * per * s * act, 0, b0.z + vz * per * s * act).applyAxisAngle(Y, this.yaw).add(this.pos);
-        const hg = heightAt(P0.x, P0.z); P0.y = Math.max(hg, this.air ? this.pos.y - .3 : -1e9) + b0.y + lift * act; const tl = P0.applyMatrix4(inv), cu = curl * act * .8, heel = V().subVectors(this.bind[f], b0).applyAxisAngle(X, cu); heel.add(tl);
+        const hg = foot(P0.x, P0.z, this.pos.y); P0.y = Math.max(hg, this.air ? this.pos.y - .3 : -1e9) + b0.y + lift * act; const tl = P0.applyMatrix4(inv), cu = curl * act * .8, heel = V().subVectors(this.bind[f], b0).applyAxisAngle(X, cu); heel.add(tl);
         const keep = [u, l, f, t].map(j => B[j].quaternion.clone()); this.leg(u, l, f, heel); this.rigRot(f, Q().setFromAxisAngle(X, cu)); this.rigRot(t, Q().setFromAxisAngle(X, lift ? cu * 1.5 : -0 * cu)); if (gw < 1)[u, l, f, t].forEach((j, i) => { B[j].quaternion.copy(keep[i].slerp(B[j].quaternion, gw)); B[j].updateMatrixWorld(true); });
       }
     }
@@ -160,7 +167,7 @@ void main(){ float r=length(u); if(r>1.) discard; float t=vb.x; vec2 q=u*1.7+vb.
   update(dt, cam, from, dir, power, air) {
     const P = this.p; let lit = 0; for (let i = P.length - 1; i >= 0; i--) {
       const q = P[i]; q.t += dt; if (q.t > q.life) { P.splice(i, 1); continue; } const d = Math.exp(-dt * (q.hit ? 3.2 : 1.15)); q.vx *= d; q.vz *= d; q.vy = q.vy * d + dt * (q.hit ? 4.5 : 1.6); q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.r += q.w * dt;
-      const g = heightAt(q.x, q.z) + .12; if (q.y < g) { q.y = g; if (!q.hit) { q.hit = true; const a = Math.random() * 6.28, s = 1.5 + Math.random() * 3.5; q.vx = q.vx * .22 + Math.cos(a) * s; q.vz = q.vz * .22 + Math.sin(a) * s; q.vy = .4 + Math.random() * 1.8; q.life += .35 * Math.random(); this.land.lerp(V(q.x, g + .6, q.z), .12); } } if (q.hit) lit++; q.d = (q.x - cam.x) ** 2 + (q.y - cam.y) ** 2 + (q.z - cam.z) ** 2;
+      if (!q.hit && inside(q.x, q.y, q.z)) { q.hit = true; q.x -= q.vx * dt; q.z -= q.vz * dt; q.vx *= -.08; q.vz *= -.08; q.vy = 1 + Math.random() * 2; } const g = floor(q.x, q.z, q.y, .5) + .12; if (q.y < g) { q.y = g; if (!q.hit) { q.hit = true; const a = Math.random() * 6.28, s = 1.5 + Math.random() * 3.5; q.vx = q.vx * .22 + Math.cos(a) * s; q.vz = q.vz * .22 + Math.sin(a) * s; q.vy = .4 + Math.random() * 1.8; q.life += .35 * Math.random(); this.land.lerp(V(q.x, g + .6, q.z), .12); } } if (q.hit) lit++; q.d = (q.x - cam.x) ** 2 + (q.y - cam.y) ** 2 + (q.z - cam.z) ** 2;
     }
     P.sort((a, b) => b.d - a.d); P.forEach((q, i) => { const u = q.t / q.life; this.a.setXYZW(i, q.x, q.y, q.z, lerp(q.s0, q.s1, Math.pow(u, .75))); this.b.setXYZW(i, u, q.r, q.s, q.al); }); this.g.instanceCount = P.length; this.a.needsUpdate = this.b.needsUpdate = true;
     const fl = .8 + Math.random() * .4, [A, B] = this.lights; A.position.copy(from).addScaledVector(dir, 2.4); A.intensity = lerp(A.intensity, power * 90 * fl, damp(18, dt)); this.hot = lerp(this.hot, clamp(lit / 40, 0, 1), damp(8, dt)); B.position.copy(this.land); B.position.y += .8; B.intensity = this.hot * 190 * fl;

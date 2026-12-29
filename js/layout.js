@@ -77,9 +77,8 @@ export function peak(s, l) {
   const r = Math.hypot(s, l), a = Math.atan2(l, s), R = footAt(a), t = Math.max(0, 1 - r / R), fold = Math.sin(a * 5 + r * .06) * .5 + Math.sin(a * 11 - r * .11 + 2) * .3 + Math.sin(a * 17 + r * .2) * .2;
   return 47 * Math.pow(t, .82) * (1 + fold * .15 * smooth(0, .3, t) * smooth(3, 12, r)) + (Math.sin(s * .55) * Math.cos(l * .6) + Math.sin(l * 1.1 + s * .4) * .6) * 1.1 * smooth(0, .15, t) - 1.2;
 }
-// Lowest height the dragon may have here; null where he is free to land
+// Lowest height the dragon may have over the mountain; null where he is free to land. The castle's roofs are in roost.js
 export function ceiling(x, z) {
-  if (near(CASTLE, x, z, 200)) { const [d, s, l] = lakeAt(x, z); if (Math.hypot(s - COURT.s, l - COURT.l) < COURT.r - 2.6) return null; const di = Math.hypot(s, l); if (di < 51) { for (const [a, b, c, e, h] of [...KEEPS, ...GATES]) if (s > a - 4 && s < b + 4 && l > c - 4 && l < e + 4) return YARD + h + 4; return YARD + 13; } if (Math.abs(l) < 9 && s > 0 && s < BRIDGE[1] + 2) return deck(s) + 3.4; return d < 3 ? WATER + 2.6 : null; }
   if (near(MOUNT, x, z, 62)) { const [s, l] = MOUNT.to(x, z), r = Math.hypot(s, l); if (r > 59) return null; return ROCK + Math.max(peak(s, l) + 7, s > 0 && Math.abs(l) < 9 ? 15 : 3); }
   return null;
 }

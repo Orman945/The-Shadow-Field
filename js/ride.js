@@ -1,6 +1,8 @@
 // Riding: calling him, getting on and off, steering, and what his fire does to the shadows.
 import * as THREE from 'three';
 import { heightAt } from './world.js';
+import { WATER } from './layout.js';
+import { inside, walkable } from './roost.js';
 import { SEAT, STIRRUP, HORN } from './dragon.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Y = V(0, 1, 0), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const RANGE = 27;
@@ -13,18 +15,21 @@ export class Riding {
   distance() { return Math.hypot(this.d.pos.x - this.g.k.pos.x, this.d.pos.z - this.g.k.pos.z); }
   key() { // E: climb on, get off, or call him over
     const g = this.g, k = g.k, d = this.d; if (g.airOn || k.dead) return; const G = g.giant; if (G.on && (G.state !== 'free' || G.act)) return; // not in the middle of the change or a blow
-    if (this.r) { if (this.r.u < 1 || this.r.dir < 0) return; if (d.air || d.launch > 0) { this.say('Hold C to come down first.', 2.5); return; } this.off(); return; }
+    if (this.r) { if (this.r.u < 1 || this.r.dir < 0) return; if (d.air || d.launch > 0) { this.say('Hold C to come down first.', 2.5); return; } if (d.pos.y > heightAt(d.pos.x, d.pos.z) + 1 || !this.spot(true)) { this.say('No way down from here. Land in the street, the courtyard or on the bridge.', 3.5); return; } this.off(); return; }
     if (G.near) { G.take(); return; } if (this.distance() < 4.8 && d.grounded && d.speed < 2.5) { this.up(); return; } this.say('He heard you.', 2.5); d.call(g.realm.perch(true)); d.roar = .9; g.audio.roar(d.pos);
   }
   say(t, s) { this.g.hint = s; document.getElementById('hint').textContent = t; }
   up() { const k = this.g.k, d = this.d, B = this.g.giant.on ? this.g.giant : k; k.attack = null; k.queue = false; k.dodge = 0; k.planted = 0; d.goal = null; d.ridden = true; Object.assign(d.ctl, { speed: 0, lift: 0, fire: false, aim: null, yaw: d.yaw }); this.r = k.ride = { u: 0, dir: 1, p0: B.root.position.clone(), q0: B.root.quaternion.clone(), f0L: B.n.footL.getWorldPosition(V()), f0R: B.n.footR.getWorldPosition(V()), seat: V(), q: new THREE.Quaternion(), footL: V(), footR: V(), horn: V(), lean: V() }; this.g.audio.saddle(); this.say('Space to rise, C to descend. Hold left click to breathe fire. E to get off.', 9); }
-  spot() { const d = this.d, G = this.g.giant, big = G.on, p = V(big ? 2.15 : 1.75, 0, .35).applyAxisAngle(Y, d.yaw).add(d.pos); this.g.world.collide(p, big ? G.rad : .35); p.y = heightAt(p.x, p.z); return p; }
+  spot(ask) { // where the rider's feet come down: on his left, or on the side that has room. ask: null if there is none
+    const d = this.d, G = this.g.giant, big = G.on, w = big ? 2.15 : 1.75, rad = big ? G.rad : .35; let p; for (const [x, z] of [[w, .35], [-w, .35], [w, -1.6], [-w, -1.6], [0, 3.4], [0, -3.6]]) { p = V(x, 0, z).applyAxisAngle(Y, d.yaw).add(d.pos); if (!walkable(p.x, p.z)) continue; this.g.world.collide(p, rad); p.y = heightAt(p.x, p.z); return p; } if (ask) return null;
+    p = V(w, 0, .35).applyAxisAngle(Y, d.yaw).add(d.pos); this.g.world.collide(p, rad); p.y = heightAt(p.x, p.z); return p;
+  }
   off() { const k = this.g.k, d = this.d, r = this.r, p = this.spot(), G = this.g.giant, [w, a] = G.on ? G.stand : [.12, .092]; r.dir = -1; r.p0.copy(p); r.q0.setFromAxisAngle(Y, d.yaw); for (const [n, s] of [['f0L', 1], ['f0R', -1]]) { r[n].set(s * w, 0, 0).applyAxisAngle(Y, d.yaw).add(p); r[n].y = heightAt(r[n].x, r[n].z) + a; } d.ctl.speed = 0; d.ctl.lift = 0; d.ctl.fire = false; d.ctl.aim = null; this.trigger = false; this.g.audio.saddle(); }
   finish(at) { const k = this.g.k, d = this.d; k.pos.copy(at); k.vel.set(0, 0, 0); k.yaw = d.yaw; k.ride = this.r = null; k.girth = k.high = 0; d.ridden = false; d.ctl.aim = null; d.ctl.fire = false; }
   thrown() { this.finish(this.spot()); }
   aimPoint() { // what the middle of the screen points at, with a little help toward a shadow close to it
     const g = this.g, o = g.cam.position, f = g.cam.getWorldDirection(V()); let best = null, ba = .13; for (const b of g.beasts.list) { if (b.dead) continue; const p = b.pos.clone().add(V(b.vel.x * .3, b.k.mid ?? .6, b.vel.z * .3)); if (p.distanceTo(this.d.pos) > 42) continue; const a = p.clone().sub(o).angleTo(f); if (a < ba) { ba = a; best = p; } } if (best) return best;
-    const p = V(); for (let s = 6; s < 75; s += 1.5) { p.copy(o).addScaledVector(f, s); if (p.y < heightAt(p.x, p.z) + .1) return p; } return p.copy(o).addScaledVector(f, 45);
+    const p = V(); for (let s = 6; s < 75; s += 1.5) { p.copy(o).addScaledVector(f, s); if (p.y < heightAt(p.x, p.z) + .1 || (s > 14 && inside(p.x, p.y, p.z))) return p; } return p.copy(o).addScaledVector(f, 45);
   }
   steer(K, held) {
     const d = this.d, c = d.ctl, g = this.g, w = K.has('KeyW') || K.has('ArrowUp'), s = K.has('KeyS') || K.has('ArrowDown'), side = (K.has('KeyA') ? 1 : 0) - (K.has('KeyD') ? 1 : 0), fast = K.has('ShiftLeft') || K.has('ShiftRight'); c.face = false;
@@ -37,7 +42,7 @@ export class Riding {
   update(dt, on, held) {
     const g = this.g, k = g.k, d = this.d, r = this.r; d.look = !r && !k.dead && this.distance() < 24 ? k.pos.clone().add(V(0, 1.5, 0)) : null;
     if (r) { if (r.dir > 0 && r.u >= 1 && on) this.steer(g.keys, held); else { d.ctl.speed = 0; d.ctl.lift = 0; d.ctl.yaw = d.yaw; } } else if (d.goal) d.goal = g.realm.perch();
-    d.move(dt, g.world); if (r && d.blocked && !(g.hint > 0)) this.say(g.keys.has('KeyC') ? 'He can only land in the round courtyard.' : 'He will not go in there. Rise above it.', 2); if (d.step) g.audio.paw(d.pos, d.run); if (d.landed) g.shake = Math.max(g.shake, r ? .3 : .12);
+    d.move(dt, g.world); this.stuck = r && d.blocked && (g.keys.size || !d.air) ? (this.stuck || 0) + dt : 0; if (this.stuck > .6 && !(g.hint > 0)) this.say(g.keys.has('KeyC') && d.pos.y < WATER + 4 ? 'He will not land on the water.' : 'He does not fit through there. Rise above it.', 2); if (d.step) g.audio.paw(d.pos, d.run); if (d.landed) g.shake = Math.max(g.shake, r ? .3 : .12);
     if (r) {
       r.u = clamp(r.u + r.dir * dt / (r.dir > 0 ? 1.05 : .85), 0, 1); d.onBack(SEAT, r.seat); d.onBack(STIRRUP, r.footL); d.onBack(V(-STIRRUP.x, STIRRUP.y, STIRRUP.z), r.footR); d.onBack(HORN, r.horn); r.q.copy(d.backQ);
       const ax = clamp((d.speed - (this.ls ?? d.speed)) / Math.max(dt, .001) * .018, -.1, .1), lx = clamp(.02 + d.speed * .009 + ax + d.pitch * -.35, -.22, .42), kz = 1 - Math.exp(-dt * 4); this.ls = d.speed; r.lean.x = lerp(r.lean.x, lx, kz); r.lean.z = lerp(r.lean.z, -d.roll * .35, kz);

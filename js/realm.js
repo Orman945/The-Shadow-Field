@@ -4,6 +4,7 @@ import { heightAt } from './world.js';
 import { Places } from './castle.js';
 import { Forged } from './forged.js';
 import * as L from './layout.js';
+import { near, landing } from './roost.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), $ = i => document.getElementById(i), lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp;
 
 // ---------- the numbers to play with ----------
@@ -64,7 +65,7 @@ export class Realm {
 
   // ---------- the dragon ----------
   perch(call) { // where he comes down when he is called
-    const p = this.g.k.pos; if (this.zone === 'castle') { const [s, l] = L.CASTLE.to(p.x, p.z); if (Math.hypot(s - L.COURT.s, l) < L.COURT.r) return p.clone(); if (s < 119 && Math.abs(l) < 60) { const q = L.CASTLE.at(L.COURT.s, 0); if (call) this.g.ride.say(L.CASTLE.to(this.g.d.pos.x, this.g.d.pos.z)[0] < 0 && this.g.d.grounded ? 'He is waiting in the courtyard, at the end of the street.' : 'He heard you. He will land in the courtyard.', 4); return V(q[0], 0, q[1]); } }
+    const p = this.g.k.pos; if (near(p.x, p.z)) { const q = this.place = landing(p, call ? null : this.place); if (q) { if (!q.isVector3) { this.place = V(...q); this.place.exact = true; } if (call) this.g.ride.say('He heard you. He will land beside you.', 3); return this.place; } }
     if (this.zone === 'cave') { const q = L.MOUNT.at(72, 6); if (call) this.g.ride.say('He cannot come in here. He will wait outside.', 3.5); return V(q[0], 0, q[1]); } return p.clone();
   }
 
@@ -74,7 +75,8 @@ export class Realm {
 
   // ---------- every frame ----------
   update(dt, on) {
-    const g = this.g, k = g.k, K = g.king, now = L.zone(k.pos.x, k.pos.z), was = this.zone; this.out = now === was ? 0 : this.out + dt;
+    const g = this.g, k = g.k, K = g.king, at = L.zone(k.pos.x, k.pos.z), now = at === 'cave' && g.ride.on ? 'field' : at, was = this.zone; // the dragon never fits into the mountain: who rides him is above it, not in the hall
+    this.out = now === was ? 0 : this.out + dt;
     if (now !== was && (now !== 'field' || was !== 'field') && this.out > (was === 'field' ? MELT : .25)) { this.zone = now; this.out = 0; this.crossed(was, now); }
     if (on && this.zone === 'castle' && !k.dead && g.hp < 100) { g.hp = Math.min(100, g.hp + HEAL * dt); g.hud(); }
     // the king: he sits until someone steps onto his floor
