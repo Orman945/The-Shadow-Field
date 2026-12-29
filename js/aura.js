@@ -7,9 +7,9 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), R = Math.random, 
 
 // ---------- the numbers to play with: one row per part, [tongues, height, width] at level 3 and at level 4 ----------
 const FIRE = {
-  pauld: { 3: [3, .20, .10], 4: [10, .50, .19] }, chest: { 3: [0], 4: [8, .34, .17] }, head: { 3: [0], 4: [7, .32, .12] },
-  arm: { 3: [0], 4: [3, .22, .10] }, fore: { 3: [4, .20, .085], 4: [7, .29, .115] }, hips: { 3: [0], 4: [6, .28, .14] },
-  thigh: { 3: [0], 4: [2, .22, .11] }, shin: { 3: [2, .17, .08], 4: [6, .28, .11] }, foot: { 3: [2, .13, .08], 4: [3, .20, .10] }, cape: { 3: [7, .24, .12], 4: [24, .46, .17] }
+  pauld: { 3: [6, .27, .12], 4: [10, .50, .19] }, chest: { 3: [3, .24, .12], 4: [8, .34, .17] }, head: { 3: [0], 4: [7, .32, .12] },
+  arm: { 3: [0], 4: [3, .22, .10] }, fore: { 3: [6, .24, .095], 4: [7, .29, .115] }, hips: { 3: [0], 4: [6, .28, .14] },
+  thigh: { 3: [0], 4: [2, .22, .11] }, shin: { 3: [4, .20, .09], 4: [6, .28, .11] }, foot: { 3: [2, .13, .08], 4: [3, .20, .10] }, cape: { 3: [12, .32, .14], 4: [24, .46, .17] }
 };
 const EMBERS = [0, 0, 7, 20, 60];          // sparks a second at each level
 const NEAR = [1.0, 2.4];                   // flames this close to the eye fade out, metres: they never cover the view
