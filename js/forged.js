@@ -14,13 +14,13 @@ export function burning(m, k, wild = 0) { // wild: how much fire runs over the p
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO; uniform sampler2D uNoise; uniform float uTime, uHeat, uWild;')
       .replace('#include <emissivemap_fragment>', `float ember=texture2D(roughnessMap,vRoughnessMapUv).r, run=texture2D(uNoise,vec2(vO.x+vO.z,vO.y*.8+uTime*.05)*1.3).g; ember*=.62+.75*run;
 totalEmissiveRadiance+=mix(vec3(1.7,.11,.004),vec3(3.9,.98,.07),smoothstep(.3,1.05,ember))*ember*ember*uHeat;
-if(uWild>0.){ float a=texture2D(uNoise,vec2(vO.x+vO.z*.6,vO.y*.55-uTime*.34)*1.25).g, c=texture2D(uNoise,vec2(vO.z-vO.x*.5,vO.y*.8-uTime*.55)*2.6).r, rim=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),1.6); float f=smoothstep(.50,.92,a*.62+c*.38+rim*.30)*uWild*.75; totalEmissiveRadiance+=mix(vec3(1.2,.09,.003),vec3(3.2,.80,.05),f*f)*f; }`);
+if(uWild>0.){ float a=texture2D(uNoise,vec2(vO.x+vO.z*.6,vO.y*.55-uTime*.34)*1.25).g, c=texture2D(uNoise,vec2(vO.z-vO.x*.5,vO.y*.8-uTime*.55)*2.6).r, rim=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),1.6); float f=smoothstep(.50,.92,a*.62+c*.38+rim*.30)*uWild*.75; totalEmissiveRadiance+=mix(vec3(.75,.05,.002),vec3(2.4,.42,.02),f*f)*f; }`);
   }; m.customProgramCacheKey = () => 'forged'; return m;
 }
 
 export class Forged {
-  constructor(game, gltf, sword) {
-    this.g = game; const k = game.k; this.parts = []; this.e = 0; this.heat = { value: 1 }; let mat; this.aura = new Aura(game, gltf);
+  constructor(game, gltf, sword, flame) {
+    this.g = game; const k = game.k; this.parts = []; this.e = 0; this.heat = { value: 1 }; let mat; this.aura = new Aura(game, gltf, flame);
     const take = o => { mat ??= burning(o.material, this.heat, this.plain ? 0 : 1); const m = new THREE.Mesh(o.geometry, mat); m.scale.copy(o.scale); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; return m; };
     for (const o of gltf.scene.children) { const at = o.name.slice(2), m = take(o); k.n[at].add(m); this.parts.push(m); if (/L$/.test(at)) { const r = m.clone(); r.scale.x *= -1; k.n[at.slice(0, -1) + 'R'].add(r); this.parts.push(r); } } // the right side mirrors the left
     this.plain = []; k.root.traverse(o => { if (o.isMesh && (['steel', 'trim'].includes(o.material.name) || (o.material.name === 'void' && under(o, 'head'))) && !this.parts.includes(o)) { let p = o; while (p && !/^(hand[LR])$/.test(p.name)) p = p.parent; if (!p) this.plain.push(o); } }); // the old steel under it is not drawn, except the fingers

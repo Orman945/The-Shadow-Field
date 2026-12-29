@@ -17,7 +17,7 @@ const KEY = 'sf-castle', fresh = () => ({ gold: 0, armor: 1, sword: 1, broken: f
 
 export class Realm {
   constructor(game, models) {
-    this.g = game; this.forged = new Forged(game, models.forged, models.firesword); this.places = new Places(game.scene, models); this.zone = 'castle'; this.out = 0; this.dark = 0; this.shopping = false; this.read();
+    this.g = game; this.forged = new Forged(game, models.forged, models.firesword, models['castle/flame']); this.places = new Places(game.scene, models); this.zone = 'castle'; this.out = 0; this.dark = 0; this.shopping = false; this.read();
     this.steel = new Set(); game.k.root.traverse(o => { if (o.isMesh && ['steel', 'trim'].includes(o.material.name)) this.steel.add(o.material); }); for (const m of this.steel) m.userData.was = m.color.clone();
     $('shop').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'leave') this.close(); else if (b.dataset.buy) this.buy(b.dataset.buy); });
     addEventListener('keydown', e => { if (this.shopping && (e.code === 'Escape' || e.code === 'KeyE') && !e.repeat && performance.now() - this.opened > 250) { e.preventDefault(); this.close(); } });
@@ -39,7 +39,7 @@ export class Realm {
   get taken() { return this.g.k.broken ? BROKEN : TAKEN[this.s.armor]; }
   get power() { return POWER[this.s.sword]; }
   loot(kind) { const n = GOLD[kind] || 0; if (!n) return; this.s.gold += n; this.flash(n); this.save(); this.g.hud(); }
-  flash(n) { const e = $('gain'); e.textContent = `+${n}`; e.classList.remove('up'); void e.offsetWidth; e.classList.add('up'); this.g.audio.play('click', { v: 1.6, rate: 1.5, vary: .08, gap: .1 }); }
+  flash(n) { const e = $('gain'); e.textContent = `+${n}`; e.classList.remove('up'); void e.offsetWidth; e.classList.add('up'); }
   packDone() { this.s.gold += GOLD.pack; this.flash(GOLD.pack); if (this.s.away > 0 && --this.s.away === 0) { this.g.say('Smoke over the mountain', 'Bratwrath is back on his throne.', 4); this.throne(); } this.g.hud(); this.save(); }
   look() { for (const m of this.steel) m.color.copy(m.userData.was).multiplyScalar(LOOK.armor[this.s.armor] * 2); this.forged.set(this.s.armor, this.s.sword); this.g.blaze.level = this.s.sword; }
 
